@@ -470,19 +470,19 @@ export default createController(routes, {
     },
     async planView(context) {
       const user = await requireUser(context.request)
-      if (!user) return redirect("/login", 303)
       return context.render(
         <Document meta={planMeta}>
           <PlanPage
-            trialUsed={canClaimTrial(user) === false}
-            currentPlan={effectivePlan(user)}
+            guest={!user}
+            trialUsed={user ? canClaimTrial(user) === false : false}
+            currentPlan={user ? effectivePlan(user) : null}
           />
         </Document>,
       )
     },
     async planSubmit(context) {
       const user = await requireUser(context.request)
-      if (!user) return redirect("/login", 303)
+      if (!user) return redirect("/login?next=/plan", 303)
       const parsed = parseSafe(PlanForm, await context.request.formData())
       const current = effectivePlan(user)
       const renderError = (error: string, status = 400) =>

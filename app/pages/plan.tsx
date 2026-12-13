@@ -5,12 +5,13 @@ import { SubmitButton } from "../ui/submit-button.tsx"
 
 export const meta: PageMeta = {
   title: "Choose your plan · Controller",
-  robots: "noindex",
+  description: "Controller's plans: a 30-day full-access trial, then a free plan with core toolsets.",
   styles: ["/site.css"],
 }
 
 export interface PlanPageProps {
   error?: string
+  guest?: boolean
   trialUsed?: boolean
   currentPlan?: string | null
   notice?: string
@@ -38,7 +39,7 @@ const FREE_BENEFITS = [
 
 export function PlanPage(handle: Handle<PlanPageProps>) {
   return () => {
-    const { error, trialUsed, currentPlan, notice } = handle.props
+    const { error, guest, trialUsed, currentPlan, notice } = handle.props
     return (
       <main class="tier-grid">
         <header class="tier-intro">
@@ -65,14 +66,14 @@ export function PlanPage(handle: Handle<PlanPageProps>) {
               <li key={b}>{b}</li>
             ))}
           </ul>
-          {trialUsed ? (
+          {guest ? null : trialUsed ? (
             <p class="warn">{"You've already used your trial — it can't be claimed again."}</p>
           ) : (
             <p class="warn">
               {"Full access for 30 days. When it ends, your plan resets and you choose again."}
             </p>
           )}
-          {trialUsed ? null : (
+          {guest || trialUsed ? null : (
             <form method="post" action="/plan">
               <input type="hidden" name="plan" value="trial" />
               <SubmitButton
@@ -96,7 +97,7 @@ export function PlanPage(handle: Handle<PlanPageProps>) {
               <li key={b}>{b}</li>
             ))}
           </ul>
-          {currentPlan === "free" ? null : (
+          {guest || currentPlan === "free" ? null : (
             <form method="post" action="/plan">
               <input type="hidden" name="plan" value="free" />
               <SubmitButton
@@ -107,6 +108,12 @@ export function PlanPage(handle: Handle<PlanPageProps>) {
             </form>
           )}
         </section>
+        {guest ? (
+          <p class="tier-cta">
+            <a class="btn btn-primary" href="/signup?next=/plan">{"Create a free account"}</a>
+            <a class="btn" href="/login?next=/plan">{"Log in"}</a>
+          </p>
+        ) : null}
       </main>
     )
   }

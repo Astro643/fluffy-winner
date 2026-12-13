@@ -17,6 +17,26 @@ export function AnnouncementsPage() {
 
       <div class="prose">
         <h2>
+          Introducing Computer <span class="ann-tag">Live</span>
+        </h2>
+        <p class="updated">December 2026</p>
+        <p>
+          Controller is introducing <strong>Computer</strong>: a sandboxed compute surface for your runs, metered in
+          compute credits denominated in dollars. Every plan includes a compute allowance — Trial includes more — so
+          you can see exactly what a task costs before it runs.
+        </p>
+
+        <h2>
+          A third-party AI provider now powers part of Controller <span class="ann-tag">Live</span>
+        </h2>
+        <p class="updated">December 2026</p>
+        <p>
+          Controller's own model has reached what a small self-hosted model can reliably do, so some agent requests are
+          now processed by a third-party AI provider. Exactly what is sent, and to whom, is documented in the{" "}
+          <a href="/privacy">Privacy Policy</a> under "Agent model".
+        </p>
+
+        <h2>
           Try Search without an account <span class="ann-tag">Live</span>
         </h2>
         <p class="updated">December 2026</p>

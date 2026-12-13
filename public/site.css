@@ -226,6 +226,7 @@ details .ans p+p{margin-top:10px}
 .tier .warn{background:#FFF7E6;border:1px solid #F5DFAE;color:#8A4B04;padding:12px 14px;font-size:14px}
 .tier form{margin-top:auto}
 .tier .btn{align-self:flex-start}
+.tier-cta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:8px}
 @media (max-width:760px){
   .tier-grid{grid-template-columns:1fr;padding:40px 20px}
   .tier{padding:32px 24px}
