@@ -182,6 +182,7 @@ const stamp = (ts: number) => {
 }
 
 type View = "home" | "automations" | "artifacts" | "plugins"
+type Popup = "" | "menu"
 
 const SIDE_KEY = "console_side_v1"
 const SESSIONS_SHOWN = 6
@@ -213,6 +214,7 @@ const ICON = {
   filter: ["M4 7h16M7 12h10M10 17h4"],
   x: ["M6 6l12 12M18 6L6 18"],
   check: ["M5 12.5l4.5 4.5L19 7.5"],
+  menu: ["M4 7h16M4 12h16M4 17h16"],
   folder: ["M3 6a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"],
   paperclip: ["M20 11.5l-8.2 8.2a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"],
   globe: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M3 12h18", "M12 3c2.6 2.4 4 5.5 4 9s-1.4 6.6-4 9c-2.6-2.4-4-5.5-4-9s1.4-6.6 4-9z"],
@@ -378,6 +380,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   let sessionMenuId = ""
   let renamingId = ""
   let renameValue = ""
+  let popup: Popup = ""
   let sideCollapsed = false
   let sideOpenMobile = false
   let sideSearch = false
@@ -819,6 +822,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     if (!isOpen) return
     isOpen = false
     menuOpen = false
+    popup = ""
     sideOpenMobile = false
     document.documentElement.style.overflow = ""
     refresh()
@@ -1478,6 +1482,9 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
             refresh()
           } else if (mode === "task" && canTeam() && !teammate) {
             setMode("chat")
+          } else if (popup) {
+            popup = ""
+            refresh()
           } else if (sideOpenMobile) {
             sideOpenMobile = false
             refresh()
@@ -2031,12 +2038,19 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   const goView = (next: View) => {
     view = next
     sideOpenMobile = false
+    popup = ""
     menuOpen = false
     drawerSearch = ""
     if (next === "automations") void loadSchedules()
     if (next === "plugins") void loadConnectors()
     refresh()
     if (next === "home") setTimeout(focusInput, 30)
+  }
+
+  const togglePopup = (next: Popup) => {
+    popup = popup === next ? "" : next
+    menuOpen = false
+    refresh()
   }
 
   const toggleSide = () => {
@@ -2101,6 +2115,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   const openAttention = () => {
     const target = attentionItem()
     view = "home"
+    popup = ""
     sideOpenMobile = false
     if (mode !== "task") setMode("task")
     refresh()
@@ -2264,6 +2279,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
                     on("click", () => {
                       menuOpen = !menuOpen
                       menuView = "main"
+                      popup = ""
                       // Reloaded each time the menu opens so a connection made meanwhile shows as connected.
                       if (menuOpen) void loadConnectors(true)
                       refresh()
@@ -2804,6 +2820,10 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
               sessionMenuId = ""
               refresh()
             }
+            if (popup && !target.closest("[data-pop]")) {
+              popup = ""
+              refresh()
+            }
           }),
         ]}
       >
@@ -3020,6 +3040,33 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
                 <a class="cx-top-cta" href="/signup">Sign up</a>
               </>
             ) : null}
+            <div data-pop="" style={{ position: "relative" }}>
+              <button class="cx-ib" type="button" aria-label="Menu" aria-haspopup="true" aria-expanded={popup === "menu" ? "true" : "false"} mix={on("click", () => togglePopup("menu"))}>
+                {ic(ICON.menu)}
+              </button>
+              {popup === "menu" ? (
+                <div class="cx-pop top-right" data-pop="" role="menu">
+                  {isGuest ? (
+                    <>
+                      <a href="/signup" role="menuitem">Create a free account</a>
+                      <a href="/login" role="menuitem">Log in</a>
+                    </>
+                  ) : (
+                    <>
+                      <a href="/settings" role="menuitem">Settings</a>
+                      <a href="/settings?apps=1" role="menuitem">Manage connectors</a>
+                      <a href="/plan" role="menuitem">Plans</a>
+                    </>
+                  )}
+                  <hr />
+                  <a href="/docs" role="menuitem">Docs</a>
+                  <a href="/about" role="menuitem">About</a>
+                  <a href="/announcements" role="menuitem">Announcements</a>
+                  <a href="/privacy" role="menuitem">Privacy</a>
+                  <a href="/terms" role="menuitem">Terms</a>
+                </div>
+              ) : null}
+            </div>
           </header>
           <div class="cx-body">
             {view === "automations" ? automationsView(needsAttention) : view === "artifacts" ? artifactsView() : view === "plugins" ? pluginsView() : homeView(needsAttention)}
