@@ -84,10 +84,13 @@ export function Layout(handle: Handle<LayoutProps>) {
             </div>
           </div>
         </div>
-        {/* The only way back to the Console now that the top nav is gone. data-open-console makes it open the
-            overlay in place; without scripts the href still lands on the Console page. */}
-        <a class="console-fab" href={CONSOLE_PATH} {...CONSOLE} aria-label="Open Console" title="Console (⌘K)">
-          <Logo />
+        {/* The way back to the Console now that the top nav is gone — a universal back arrow. data-open-console
+            makes it open the overlay in place; without scripts the href still lands on the Console page. */}
+        <a class="console-fab" href={CONSOLE_PATH} {...CONSOLE} aria-label="Back to Console" title="Back to Console (⌘K)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 12H5" />
+            <path d="M12 19l-7-7 7-7" />
+          </svg>
         </a>
         <NavProgress />
         <Console viewer={viewer} />
