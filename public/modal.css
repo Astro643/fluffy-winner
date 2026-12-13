@@ -34,14 +34,6 @@ h1,h2,.display,.page h1,.rail-title,.auth-hero h1,.tier-intro h1,.band h2,.nf-co
 .rail-top{position:fixed;z-index:30;left:0;top:0;height:var(--bar);padding:0 32px}
 .rail-top .brand{font-size:22px;font-weight:500;letter-spacing:-.03em;text-transform:none;color:var(--ink)}
 .logo{color:var(--ink)}
-.topnav{order:-1;position:sticky;top:0;z-index:20;height:var(--bar);justify-content:center;align-items:center;gap:6px;
-  background:rgba(252,252,249,.9);backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--border)}
-.topnav a{font-family:var(--sans);text-transform:none;letter-spacing:0;flex:0 0 auto;display:block;border:0;padding:8px 18px;font-size:16px;color:var(--muted);background:none;border-radius:10px}
-.topnav a:hover{color:var(--ink);background:var(--cx-hover,#f1f1ed)}
-.topnav a[aria-current="page"]{color:var(--ink);background:var(--cx-hover,#f1f1ed)}
-.topnav a[aria-current="page"]::after{display:none}
-.topnav .nav-cta{position:absolute;right:32px;top:50%;transform:translateY(-50%);padding:10px 20px;border-radius:14px;background:var(--btn);color:#fff;font-weight:500;font-family:var(--sans);text-transform:none;letter-spacing:0;font-size:15px}
-.topnav .nav-cta:hover{background:#000;color:#fff}
 
 /* Hero (home page): centred headline, teal second line, soft wash behind. */
 .rail-main{order:1;position:relative;align-items:center;text-align:center;padding:104px 32px 0;gap:28px;overflow:visible;
@@ -66,9 +58,6 @@ h1,h2,.display,.page h1,.rail-title,.auth-hero h1,.tier-intro h1,.band h2,.nf-co
 
 @media (max-width:900px){
   .rail-top{padding:0 20px}
-  .topnav{justify-content:flex-end;padding:0 20px 0 150px;overflow-x:auto}
-  .topnav a{padding:8px 10px;font-size:15px}
-  .topnav .nav-cta{position:static;transform:none;margin-left:6px;padding:8px 14px}
   .rail-main{padding:64px 20px 0}
   .content{padding:40px 20px 0}
 }
@@ -213,7 +202,7 @@ summary::after{font-family:var(--sans)}
 .wl-tag,.ob-card .ob-lead,.ob-count{font-family:var(--sans)!important;letter-spacing:.04em}
 .wl-card code,.ob-card code{background:var(--mono-bg);border-radius:6px}
 @media (max-width:760px){.tier+.tier{margin-left:0;margin-top:14px}}
-@media (max-width:640px){.topnav a:not(.nav-cta){display:none}.topnav{padding-left:0}}
+@media (max-width:640px){.console-fab{right:16px;bottom:16px;width:46px;height:46px}}
 
 /* ---- Onboarding tour: dimmed stage, deep teal instruction box ---- */
 body:has(.ob){background:#e4e6e2}

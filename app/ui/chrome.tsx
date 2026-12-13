@@ -13,11 +13,6 @@ export const PREFETCH = { "data-rmx-prefetch": "intent" } as const
 /** Marks a link that opens the Console overlay. The href stays as the fallback when scripts are off. */
 export const CONSOLE = { "data-open-console": "true" } as const
 
-// Marks the tab for the current path. Runs once, right after the nav is parsed.
-const NAV_SCRIPT =
-  "(function(){var p=location.pathname;if(p.length>1&&p.slice(-1)==='/')p=p.slice(0,-1);" +
-  "document.querySelectorAll('.topnav a[data-nav]').forEach(function(a){if(a.getAttribute('href')===p)a.setAttribute('aria-current','page')})})()"
-
 function FootLinks() {
   return () => (
     <>
@@ -82,15 +77,6 @@ export function Layout(handle: Handle<LayoutProps>) {
             </div>
           </aside>
           <div class="stage">
-            <nav class="topnav" aria-label="Main">
-              <a href="/" data-nav="" {...PREFETCH}>Home</a>
-              <a href="/docs" data-nav="" {...PREFETCH}>Docs</a>
-              <a href="/about" data-nav="" {...PREFETCH}>About</a>
-              <a class="nav-cta" href={CONSOLE_PATH} {...CONSOLE}>
-                Open Console <span aria-hidden="true">↗</span>
-              </a>
-            </nav>
-            <script>{NAV_SCRIPT}</script>
             <main id="main" class="content">{children}</main>
             <div class="stage-foot">
               <StatusFrame name="status-stage" />
@@ -98,6 +84,11 @@ export function Layout(handle: Handle<LayoutProps>) {
             </div>
           </div>
         </div>
+        {/* The only way back to the Console now that the top nav is gone. data-open-console makes it open the
+            overlay in place; without scripts the href still lands on the Console page. */}
+        <a class="console-fab" href={CONSOLE_PATH} {...CONSOLE} aria-label="Open Console" title="Console (⌘K)">
+          <Logo />
+        </a>
         <NavProgress />
         <Console viewer={viewer} />
       </>

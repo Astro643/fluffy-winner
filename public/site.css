@@ -38,18 +38,16 @@
 .legal{margin:0;font:400 12.5px/1.5 var(--sans);color:var(--faint)}
 
 .stage{min-width:0;display:flex;flex-direction:column;min-height:100vh}
-.topnav{position:sticky;top:0;z-index:20;flex:none;height:70px;display:flex;background:rgba(255,255,255,.9);
-  backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--border)}
-.topnav a{position:relative;flex:1 1 0;display:grid;place-items:center;border-left:1px solid var(--border);
-  font:400 14px var(--mono);letter-spacing:.09em;text-transform:uppercase;text-decoration:none;color:var(--muted);transition:color .15s,background .15s}
-.topnav a:first-child{border-left:0}
-.topnav a:hover{color:var(--ink);background:rgba(0,0,0,.025)}
-.topnav a[aria-current="page"]{color:var(--ink)}
-.topnav a[aria-current="page"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:#4A4A47}
-.topnav .nav-cta{flex:0 0 auto;grid-auto-flow:column;column-gap:8px;padding:0 30px;background:var(--dark);color:#fff;border-left:0;white-space:nowrap}
-.topnav .nav-cta:hover{background:#000;color:#fff}
 .content{flex:1;min-width:0;padding:56px 56px 0}
 .stage-foot{display:none}
+
+/* The floating way back to the Console — the only one since the top nav was removed. */
+.console-fab{position:fixed;right:22px;bottom:22px;z-index:40;width:52px;height:52px;border-radius:50%;
+  display:grid;place-items:center;background:var(--dark);color:#fff;text-decoration:none;
+  box-shadow:0 10px 30px -8px rgba(0,0,0,.35);transition:transform .15s ease,background .15s ease}
+.console-fab:hover{background:#000;transform:translateY(-2px)}
+.console-fab svg{width:22px;height:22px}
+@media (max-width:640px){.console-fab{right:16px;bottom:16px;width:46px;height:46px}}
 
 /* ---------- Buttons ---------- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;padding:0 24px;border-radius:0;
@@ -176,9 +174,6 @@ details .ans p+p{margin-top:10px}
   .rail-foot{display:none}
   .rail-art{left:auto;right:16px;top:12px;width:120px}
   .rail-hero .rail-main::before{display:none}
-  .topnav{height:56px;overflow-x:auto}
-  .topnav a{flex:1 0 auto;padding:0 12px}
-  .topnav .nav-cta{padding:0 12px;column-gap:6px;letter-spacing:.04em}
   .content{padding:40px 20px 0}
   .stage-foot{display:grid;gap:14px;margin-top:96px;padding:28px 20px 36px;border-top:1px solid var(--border)}
 }
