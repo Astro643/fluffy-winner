@@ -31,8 +31,6 @@ h1,h2,.display,.page h1,.rail-title,.auth-hero h1,.tier-intro h1,.band h2,.nf-co
 .foot-links{font-family:var(--sans)}
 
 /* Top bar: mark at the left, links centred, call to action at the right. */
-.rail-top{position:fixed;z-index:30;left:0;top:0;height:var(--bar);padding:0 32px}
-.rail-top .brand{font-size:22px;font-weight:500;letter-spacing:-.03em;text-transform:none;color:var(--ink)}
 .logo{color:var(--ink)}
 
 /* Hero (home page): centred headline, teal second line, soft wash behind. */
@@ -57,7 +55,6 @@ h1,h2,.display,.page h1,.rail-title,.auth-hero h1,.tier-intro h1,.band h2,.nf-co
 .btn-primary:hover{background:#000;border-color:#000}
 
 @media (max-width:900px){
-  .rail-top{padding:0 20px}
   .rail-main{padding:64px 20px 0}
   .content{padding:40px 20px 0}
 }

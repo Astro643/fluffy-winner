@@ -7,8 +7,6 @@
 
 .rail{position:sticky;top:0;align-self:start;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;
   background-color:var(--canvas);background-image:var(--grain);border-right:1px solid var(--border)}
-.rail-top{flex:none;height:70px;display:flex;align-items:center;padding:0 24px}
-.rail-top .brand{font-size:20px;font-weight:500;letter-spacing:.01em;text-transform:uppercase}
 .rail-main{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:26px;padding:0 40px 40px}
 .rail-main>:not(.rail-art){position:relative;z-index:1}
 .rail-title{margin:0;font:400 clamp(40px,3.9vw,62px)/1.04 var(--display);letter-spacing:-.035em;text-wrap:balance;max-width:11em}
@@ -168,7 +166,6 @@ details .ans p+p{margin-top:10px}
 @media (max-width:980px){
   .shell{grid-template-columns:1fr}
   .rail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--border)}
-  .rail-top{height:64px}
   .rail-main{justify-content:flex-start;padding:8px 24px 44px;gap:22px}
   .rail:not(.rail-hero) .rail-main{display:none}
   .rail-foot{display:none}

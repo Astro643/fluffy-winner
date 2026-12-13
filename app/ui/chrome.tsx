@@ -3,7 +3,6 @@ import type { Handle, RemixNode } from "remix/component"
 
 import { inviteHref, supportHref, supportMail } from "../lib/site-config.ts"
 import { routes } from "../routes.ts"
-import { Logo } from "./logo.tsx"
 import { Console, type ConsoleViewer } from "./console.tsx"
 import { NavProgress } from "./nav-progress.tsx"
 import { CONSOLE_PATH } from "./paths.ts"
@@ -64,12 +63,6 @@ export function Layout(handle: Handle<LayoutProps>) {
         <a class="skip" href="#main">Skip to content</a>
         <div class="shell">
           <aside class={rail ? "rail rail-hero" : "rail"}>
-            <div class="rail-top">
-              <a class="brand" href="/" {...PREFETCH}>
-                <Logo />
-                Controller
-              </a>
-            </div>
             <div class="rail-main">{rail}</div>
             <div class="rail-foot">
               <StatusFrame name="status-rail" />
