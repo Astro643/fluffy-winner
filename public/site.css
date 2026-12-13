@@ -40,12 +40,12 @@
 .stage-foot{display:none}
 
 /* The floating way back to the Console — the only one since the top nav was removed. */
-.console-fab{position:fixed;right:22px;bottom:22px;z-index:40;width:52px;height:52px;border-radius:50%;
-  display:grid;place-items:center;background:var(--dark);color:#fff;text-decoration:none;
-  box-shadow:0 10px 30px -8px rgba(0,0,0,.35);transition:transform .15s ease,background .15s ease}
+.console-fab{position:fixed;right:22px;bottom:22px;z-index:40;height:52px;padding:0 20px 0 16px;border-radius:999px;
+  display:inline-flex;align-items:center;gap:9px;background:var(--dark);color:#fff;text-decoration:none;
+  font:500 15px var(--sans);box-shadow:0 10px 30px -8px rgba(0,0,0,.35);transition:transform .15s ease,background .15s ease}
 .console-fab:hover{background:#000;transform:translateY(-2px)}
-.console-fab svg{width:22px;height:22px}
-@media (max-width:640px){.console-fab{right:16px;bottom:16px;width:46px;height:46px}}
+.console-fab svg{width:20px;height:20px;flex:none}
+@media (max-width:640px){.console-fab{right:16px;bottom:16px;height:46px;padding:0 16px 0 13px;font-size:14px}}
 
 /* ---------- Buttons ---------- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;padding:0 24px;border-radius:0;

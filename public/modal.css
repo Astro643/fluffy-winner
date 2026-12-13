@@ -199,7 +199,7 @@ summary::after{font-family:var(--sans)}
 .wl-tag,.ob-card .ob-lead,.ob-count{font-family:var(--sans)!important;letter-spacing:.04em}
 .wl-card code,.ob-card code{background:var(--mono-bg);border-radius:6px}
 @media (max-width:760px){.tier+.tier{margin-left:0;margin-top:14px}}
-@media (max-width:640px){.console-fab{right:16px;bottom:16px;width:46px;height:46px}}
+@media (max-width:640px){.console-fab{right:16px;bottom:16px;height:46px;padding:0 16px 0 13px;font-size:14px}}
 
 /* ---- Onboarding tour: dimmed stage, deep teal instruction box ---- */
 body:has(.ob){background:#e4e6e2}
