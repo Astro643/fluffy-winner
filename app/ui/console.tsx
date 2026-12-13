@@ -775,13 +775,28 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     // Signed-out visitors are guests: they get Search for a few free messages and are asked to sign up for the rest.
     fetch("/api/auth/get-session", { credentials: "same-origin", cache: "no-store" })
       .then((r) => (r.ok ? r.json() : undefined))
-      .then((data) => {
+      .then(async (data) => {
         opening = false
         // Only a definitive "no session" response makes a guest; errors fall through
         // and the API's own 401 handling takes over.
         isGuest = data === null
-        isOpen = true
         if (!isGuest) {
+          // Signed in but not verified yet: send them to /verify, which polls until the
+          // emailed link is clicked — it works no matter which browser the link opens in.
+          try {
+            const v = await fetch("/api/controller/verification-status", {
+              credentials: "same-origin",
+              cache: "no-store",
+              headers: { Accept: "application/json" },
+            })
+            if (v.ok) {
+              const status = (await v.json()) as { verified?: unknown }
+              if (status.verified === false) {
+                window.location.assign("/verify")
+                return
+              }
+            }
+          } catch {}
           const account = (data as { user?: { id?: unknown; name?: unknown; email?: unknown; plan?: unknown } } | undefined)?.user
           userPlan = typeof account?.plan === "string" ? account.plan : null
           userId = typeof account?.id === "string" ? account.id : ""
@@ -792,6 +807,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
                 ? account.email.split("@")[0]
                 : ""
         }
+        isOpen = true
         begin()
       })
       .catch(() => {

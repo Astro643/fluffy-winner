@@ -39,6 +39,11 @@ export async function api<T = Record<string, never>>(path: string, options: ApiO
     signal: anySignal(signal ? [signal, AbortSignal.timeout(timeout)] : [AbortSignal.timeout(timeout)]),
   })
   const data = await res.json().catch(() => ({}))
+  // An unverified account belongs on /verify, which keeps polling and lets them in the moment
+  // the emailed link is clicked — in any browser, not just this one.
+  if (res.status === 403 && (data as { code?: unknown }).code === "EMAIL_UNVERIFIED") {
+    window.location.assign("/verify")
+  }
   return { ok: res.ok, status: res.status, data }
 }
 
