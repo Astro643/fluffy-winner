@@ -1464,6 +1464,16 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       { capture: true, signal: handle.signal },
     )
 
+    // A real navigation leaves the Console behind — the overlay belongs to the page it was opened on.
+    // Links that keep it (data-open-console, ⌘K) never navigate, so they never reach this.
+    window.addEventListener(
+      "rmx:navigation",
+      () => {
+        if (isOpen) close()
+      },
+      { capture: true, signal: handle.signal },
+    )
+
     document.addEventListener(
       "keydown",
       (event) => {
