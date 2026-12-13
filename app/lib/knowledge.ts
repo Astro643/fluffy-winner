@@ -1,0 +1,30 @@
+import { modalLlmEnabled } from "./modal-llm.ts";
+
+const FACTS = [
+  "Product: Controller — agentic automation for Discord servers. Users sign in on the website and open the Console (button on every page, or Ctrl/⌘+K). Search is a conversation that can also act: ordinary questions get answers, and when a request needs action the run starts immediately and its progress appears right under the reply. People link their Discord server from the home screen (run /link in the server as someone with Manage Server, then enter the 6-letter code the bot gives, like DGF-GFJ). Trial accounts also get one Teammate: they pick one of four icons and a name, and the Teammates tab is a persistent conversation with it. A teammate can start the conversation and ask questions of its own, and it acts the same way Search does. Free accounts have Search only. People who have not signed in can try Search as guests: the Console opens on arrival, asks them to accept or reject cookies, then allows 5 messages per 24 hours (talk only, no runs); after that they are asked to create a free account. The Console sidebar also has Automations (scheduled tasks), Artifacts (files runs created and files the person attached), Connectors (apps to connect) and Sessions (every run, which can be reopened, renamed or deleted). A teammate shows its work as a status line (Thinking…, Working…, Finished), with each step ticked off, then a short summary.",
+  "Agent flow: describe a goal -> the agent answers a question or asks for clarification, or else starts the run immediately (there is no review step and no Run button) -> the agent works one tool step at a time, reading each result before choosing the next -> live status appears in the Console. A single run is capped at 12 steps.",
+  "Tools the agent can use: Discord server tools (inspect the server, create/rename/delete channels, create/rename/delete roles and edit role permissions, set or remove channel permission overwrites, list members, add or remove member roles, kick/ban/unban members, read and send messages), web search, HTTP requests, a shell in an isolated sandbox, and — on the Trial plan only — a headless browser. On the Free plan sandbox commands are limited to 30 seconds and the sandbox can only reach package registries and code hosts (npm, PyPI, GitHub, Debian/Ubuntu mirrors); on the Trial plan commands can run up to 120 seconds with open internet access. Discord tools only act on the one Discord server the person linked to their account.",
+  "Approvals: there are none. Runs never pause for confirmation, including deleting channels or roles, kicking or banning members, changing permissions, adding or removing a member's role, HTTP requests and connected-app actions, so people should word requests precisely. A run can still be cancelled from the Console while it is working.",
+  "Plans: Trial = full access for 30 days, claimable once per account, including browser automation and text-file uploads up to 10 MB each. Free = core tools including web search, a restricted sandbox shell (30-second commands, limited network), and text-file uploads up to 1 MB each, but no browser automation; the daily run limit is 10 runs per 24 hours by default. Up to five files can be attached per task. Users can switch plans at /plan; when a trial ends the plan resets and the user chooses again. There is no payment step.",
+  "Accounts: email + password. A verification email is sent after the plan is chosen when email delivery is configured, and the Console stays locked until the address is verified. Password resets are emailed from /forgot and the link expires after 1 hour. Up to 3 accounts can be created from one network in 24 hours.",
+  "Request statuses and their exact meanings:",
+  "- Processing: the agent is working on the request right now.",
+  "- Completed: the run finished. The result note shows the agent's final answer and a short list of what it did.",
+  "- Failed: something went wrong; the note says what. Nothing is retried automatically — run it again.",
+  "- Cancelled: the user stopped it. Steps that already ran are not undone.",
+  "- No response: the Console stopped tracking a request that stayed unfinished for over a day.",
+  "- Expired: the server no longer has a record of the request.",
+  "Data retention: finished requests (prompt, steps, outputs and results) are deleted automatically after 30 days. The browser keeps the last 50 requests and the last 40 Console chat messages in local storage on the user's own device. Console chat messages are not stored on the server. People can download their data as JSON, delete their run history, disconnect their Discord server and delete their account themselves at /settings.",
+  "Onboarding: new accounts see a short interactive walkthrough at /welcome before the Console, one card at a time: a practice run, connecting a Discord server with /link, and a pick-the-clearer-request exercise (action, named target, exact quoted text). It can be skipped, and replayed from Settings. The Console is an overlay (Open Console button or Ctrl/Cmd+K) with a Settings link; there is no separate dashboard page.",
+  "System status: GET /api/public/status shows the current system status.",
+  "HTTP API (all JSON; session cookie or the operator's bearer key): POST /api/controller/agent/preview {prompt}; POST /api/controller/agent/execute {agent_plan}; GET /api/controller/agent/status/:id; POST /api/controller/agent/cancel/:id; GET /api/public/status; POST /api/controller/chat {message, history} (Console chat; may return a task that the Console starts immediately).",
+  "Planning: common Discord actions are planned by deterministic code (a fast lane) before any model is called.",
+  "Context: Controller is live. It is not affiliated with Discord Inc.",
+].join("\n");
+
+export function knowledgeFacts() {
+  const status = modalLlmEnabled()
+    ? "Live status: All systems operational (agent model configured)."
+    : "Live status: DEGRADED — the agent model is not configured, so AI features will fail.";
+  return `${FACTS}\n\n${status}`;
+}
