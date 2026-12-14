@@ -39,8 +39,8 @@ export function AboutPage() {
 
         <h2>Safety comes first</h2>
         <p>
-          It can change a real server, so the limits live in the code that runs each step, not just in the AI's
-          instructions.
+          It can change real things — channels, files, connected apps — so the limits live in the code that runs each
+          step, not just in the AI's instructions.
         </p>
         <ul>
           <li>
