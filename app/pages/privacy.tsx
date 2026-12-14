@@ -70,9 +70,9 @@ export function PrivacyPage() {
             with your account so it can run on schedule.
           </li>
           <li>
-            <b>Console conversations.</b> Messages you send in Search or to your teammate are used to write a reply, and to
-            start a run when you ask for work. We do not store the conversations on our servers; their history, and your
-            teammate's name and icon, stay in your browser. Any run a message starts is stored as described under
+            <b>Console conversations.</b> Messages you send in Search are used to write a reply, and to
+            start a run when you ask for work. We do not store the conversations on our servers; their history
+            stays in your browser. Any run a message starts is stored as described under
             "Request history".
           </li>
         </ul>
@@ -182,8 +182,8 @@ export function PrivacyPage() {
           <li>Signup-counter HMACs are removed by an hourly cleanup after they are 24 hours old (within about 25 hours).</li>
           <li>Your account details are kept until you delete your account, which you can do yourself in Settings.</li>
           <li>
-            Your browser keeps a list of your last 50 requests, your last 40 chat messages per conversation and
-            your teammate's name and icon in its local storage. They stay on your device, and you can clear them any time in your browser settings.
+            Your browser keeps a list of your last 50 requests and your last 40 chat messages in its local storage.
+            They stay on your device, and you can clear them any time in your browser settings.
           </li>
         </ul>
 

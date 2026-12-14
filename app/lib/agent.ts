@@ -2,7 +2,8 @@ import { discordScore } from "./gate.ts";
 import { classifyIntent } from "./intent.ts";
 import { findUnknownReferences, unknownReferenceMessage } from "./plan-check.ts";
 import { FASTLANE_INTENTS, HAS_CONJUNCTION, fastLanePlan, hasDiscordCue, discordIntentSignal, webSearchMultiPlan, webSearchPlan, type GuildEntities } from "./fastlane.ts";
-import { modalGenerateJson, modalLlmEnabled } from "./modal-llm.ts";
+import { modalGenerateJson, modalLlmEnabled } from "./modal-llm.ts"
+import { debitCredits } from "./credits.ts";
 import { knowledgeFacts } from "./knowledge.ts";
 import {
   agentToolGuide,
@@ -305,6 +306,25 @@ const PLAN_NOTE = (plan?: "free" | "full") =>
     ? `\n\nThis user is on the Free plan: sandbox_browse and sandbox_research are not plan-available to them — never plan them. The Free plan includes sandbox_web_search for live/current facts; use it only if it appears in the available-tools list, and remember it does not require Browser or Trial. If a request specifically needs browser automation or deep research, explain that it requires the Trial plan and they can switch plans on the plan page. sandbox_exec works but is limited to 30-second commands that can only reach package registries and code hosts.`
     : `\n\nThis user is on the full-access plan, so no tool is restricted by their plan. Still respect the available-tools list and any per-request tool toggles; a tool omitted from the available-tools list must not be used.`;
 
+// Who to bill for a model call: the run owner's id and billing plan ('free' | 'trial' | 'operator').
+// Absent for paths with no person behind them (tests, fast lane never reaches the model anyway).
+export interface ModelCredits {
+  userId: string
+  plan: string
+}
+
+const OUT_OF_CREDITS_ANSWER =
+  "This account is out of compute credits for the current cycle — they refill weekly and monthly. The person can see the balance under Usage in the Console."
+
+// The plan call costs 2¢. Refusing returns an answer (not a plan), so preview shows the person a message and
+// no run ever starts — the same shape an ambiguous request already produces.
+async function chargeModelPlan(credits: ModelCredits | undefined): Promise<{ type: "answer"; answer: string } | null> {
+  if (!credits) return null
+  const debit = await debitCredits(credits.userId, credits.plan, 2, "model_plan").catch(() => null)
+  if (!debit || debit.ok) return null
+  return { type: "answer", answer: debit.detail ? `Out of compute credits: ${debit.detail}.` : OUT_OF_CREDITS_ANSWER }
+}
+
 export async function generateAgentPlan(
   prompt: string,
   opts?: {
@@ -316,6 +336,8 @@ export async function generateAgentPlan(
     off?: ToolToggle[]
     files?: PlanFile[]
     guildEntities?: () => Promise<GuildEntities | null>
+    // Billing identity for the model call (2¢). Omit for the operator and in tests.
+    credits?: ModelCredits
   },
 ): Promise<AgentPlan | { type: "answer"; answer: string }> {
   if (!prompt.trim() || prompt.length > 5000) throw new Error("prompt must be between 1 and 5000 characters");
@@ -364,6 +386,9 @@ export async function generateAgentPlan(
   if (opts?.discordConnected === false) system += NO_DISCORD_NOTE;
   const meta = { intent: intent.label, intentConfidence: intent.confidence, gateScore };
   const modelResult = await generateValidated(request, system, parseAgentPlan);
+  // The model call is billed (2¢); an empty balance turns the preview into a plain answer instead of a plan.
+  const charge = await chargeModelPlan(opts?.credits);
+  if (charge) return charge;
   console.info(
     `[agent] route=main intent=${intent.label} conf=${intent.confidence.toFixed(2)} gate=${gateScore ?? "n/a"} answered=${modelResult.type === "answer"}`,
   );
@@ -393,7 +418,7 @@ const DELEGATE_NOTE = `\n\nDelegation: for a chunky research job — comparing s
 
 export async function generateAgentTurn(
   messages: AgentMessage[],
-  opts?: { plan?: "free" | "full"; apps?: AgentApps; memory?: AgentMemory; delegate?: boolean; off?: ToolToggle[]; files?: PlanFile[] },
+  opts?: { plan?: "free" | "full"; apps?: AgentApps; memory?: AgentMemory; delegate?: boolean; off?: ToolToggle[]; files?: PlanFile[]; credits?: ModelCredits },
 ): Promise<AgentTurn> {
   const prompt = JSON.stringify({
     conversation: messages,
@@ -421,7 +446,16 @@ export async function generateAgentTurn(
   // Resample a few times before declaring the turn dead — retries only cost calls
   // on a turn that was already failing, and turn failure otherwise kills the run.
   for (let attempt = 1; attempt <= TURN_PARSE_ATTEMPTS; attempt++) {
-    const raw = await modalGenerateJson<unknown>(prompt, system);
+    const raw = await modalGenerateJson<unknown>(prompt, system)
+    // Every model response is billed (1¢), including ones that fail to parse — the tokens were still spent.
+    if (opts?.credits) {
+      const debit = await debitCredits(opts.credits.userId, opts.credits.plan, 1, "model_turn").catch(() => null)
+      // Out of credits ends the run gracefully with an answer instead of throwing — the person sees why
+      // it stopped and keeps whatever the earlier steps produced.
+      if (debit && !debit.ok) {
+        return { type: "final", answer: `Out of compute credits: ${debit.detail ?? "the weekly and monthly allowance is used up"}. They refill on your cycle — the balance is under Usage in the Console.` }
+      }
+    }
     const response = parseAgentTurn(raw);
     if (response) return response;
     // The model answered with valid JSON in a shape we don't accept. Log the

@@ -1,12 +1,12 @@
 // Scheduled-run sweeper. Runs every minute from server.ts: claims each due schedule
 // (the claim itself advances next_run_at, so a crash mid-fire never double-runs),
 // builds a fresh plan with the same pipeline the Console preview uses, and starts
-// the run inside the person's normal daily cap. Free users get scheduled runs too —
+// the run inside the person's compute-credit balance. Free users get scheduled runs too —
 // the cap and the free tool restrictions still apply inside the run itself.
 
 import { appsForPlanning } from "./composio-config.ts";
 import { generateAgentPlan } from "./agent.ts";
-import { claimSchedule, createRunWithinLimit, discordLinkFor, dueSchedules, getPlanInfo, type ScheduleRow } from "./db.ts";
+import { claimSchedule, createRun, discordLinkFor, dueSchedules, getPlanInfo, type ScheduleRow } from "./db.ts";
 import { fetchGuildEntities } from "./fastlane.ts";
 import {
   findUnknownReferences,
@@ -16,7 +16,7 @@ import {
 } from "./plan-check.ts";
 import { startAgentRun } from "./runner.ts";
 import { nextRunAt, type ScheduleSpec } from "./schedules.ts";
-import { dailyRunLimit, planKind } from "./tier.ts";
+import { planKind } from "./tier.ts";
 
 const specOf = (row: ScheduleRow): ScheduleSpec => ({
   kind: row.kind === "weekly" ? "weekly" : "daily",
@@ -42,6 +42,7 @@ async function fireSchedule(row: ScheduleRow) {
       discordConnected,
       plan: kind === "free" ? "free" : "full",
       apps: await appsForPlanning(row.user_id, kind),
+      credits: { userId: row.user_id, plan: kind },
       guildEntities: guildId ? () => fetchGuildEntities(guildId) : undefined,
     });
     if (result.type !== "plan") return; // the model answered instead of planning — nothing to run
@@ -61,11 +62,8 @@ async function fireSchedule(row: ScheduleRow) {
     }
 
     const runId = crypto.randomUUID();
-    const created = await createRunWithinLimit(runId, row.user_id, "agent", plan.prompt, plan, dailyRunLimit(kind));
-    if (!created) {
-      console.warn(`[schedule] ${row.id}: daily run cap reached; skipping this occurrence`);
-      return;
-    }
+    // No daily run cap — compute credits meter the run's spend in real time instead.
+    await createRun(runId, row.user_id, "agent", plan.prompt, plan);
     startAgentRun(runId);
     console.log(`[schedule] ${row.id}: started run ${runId} for user ${row.user_id}`);
   } catch (error) {

@@ -290,6 +290,8 @@ async function runAgent(runId: string) {
   const fullAccess = () => isOperator || effectivePlan(planInfo) === "trial"
   // Caps follow the plan; someone with no active plan gets the strictest ones. The operator's API key is uncapped.
   const tier = () => (isOperator ? ("operator" as const) : (planKind(planInfo) ?? ("free" as const)))
+  // Billing identity for every model call in this run (plan 2¢, turns/critics/helpers 1¢ each).
+  const credits = { userId: run.user_id, plan: tier() }
   const approvalContext = () => ({ tainted: state.tainted === true, openNetwork: fullAccess() })
   // The apps this person has connected, told to the model each turn. Read once per run; a failed lookup means none.
   const apps = await appsForPlanning(run.user_id, tier())
@@ -406,6 +408,7 @@ async function runAgent(runId: string) {
           plan: fullAccess() ? "full" : "free",
           memory: { todos: null, scratchpad: "" },
           off: plan.off,
+          credits,
         })
       } catch {
         break // model failure — fall through to the synthesized summary below
@@ -566,6 +569,7 @@ async function runAgent(runId: string) {
             delegate: fullAccess(),
             off: plan.off,
             files: plan.files,
+            credits,
           })
         } catch (error) {
           // The model is the only thing that can say *why* a run ended well — but when every step
@@ -621,6 +625,7 @@ async function runAgent(runId: string) {
             todos: state.todos ?? null,
             steps: state.steps,
             answer: turn.answer,
+            credits,
           })
           if (
             verdict?.verdict === "gap" &&

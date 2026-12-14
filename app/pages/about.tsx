@@ -28,7 +28,7 @@ export function AboutPage() {
           and carry out Discord actions — all described in plain language.
         </p>
         <p>
-          Controller is that. You give a teammate a task in the Console; it works out the plan, and a durable run carries it
+          Controller is that. You give it a task in the Console; it works out the plan, and a durable run carries it
           out step by step while you watch each step get ticked off.
         </p>
         <p>
@@ -60,7 +60,7 @@ export function AboutPage() {
 
         <h2>What’s next</h2>
         <p>
-          Controller is live, including Teammates, Automations, Artifacts, connected apps, research tools and scheduled
+          Controller is live, including Automations, Artifacts, connected apps, research tools and scheduled
           runs. The ongoing focus is reliability: making the agent safer, clearer and more predictable as it works.
         </p>
       </div>

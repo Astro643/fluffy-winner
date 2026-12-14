@@ -71,6 +71,10 @@
 .cx-top-spacer{flex:1}
 .cx-toplink{padding:8px 12px;border-radius:10px;font-size:16px;color:var(--cx-ink2)}
 .cx-toplink:hover{background:var(--cx-hover)}
+.cx-usage{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--cx-line);background:#fff;color:var(--cx-ink2);font-size:14px}
+.cx-usage:hover{background:var(--cx-hover)}
+.cx-usage svg{width:16px;height:16px}
+.cx-usage b{font-weight:600;color:var(--cx-ink)}
 .cx-topside{display:none}
 .cx.collapsed .cx-topside{display:inline-grid}
 .cx-body{flex:1;min-height:0;overflow-y:auto;position:relative}

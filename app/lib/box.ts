@@ -7,9 +7,10 @@ import {
   modalTerminate,
   modalWriteFile,
 } from "./box-modal.ts"
-import { addSandboxSeconds, sandboxSecondsToday } from "./db.ts"
+import { addSandboxSeconds } from "./db.ts"
 import { kvDel, kvGet, kvSet } from "./store.ts"
-import { sandboxSecondsPerDay, type PlanKind } from "./tier.ts"
+import { creditBalances, debitCredits } from "./credits.ts"
+import type { PlanKind } from "./tier.ts"
 
 const STEP_TIMEOUT_MS = 120_000
 const BOX_KEY = (runId: string) => `box:${runId}`
@@ -110,8 +111,10 @@ async function deleteRunBox(runId: string) {
   await modalTerminate(name)
 }
 
-// Runs one shell command for a run: checks the person's daily sandbox time, runs the command in the run's own
-// sandbox (created on first use), and charges the time it took. The operator's API key is not capped.
+// Runs one shell command for a run: refuses it when the person's compute credits are used up, runs the command
+// in the run's own sandbox (created on first use), then charges the seconds it took (1¢/second, debited after
+// the fact since the duration is only known then — the pre-check above is what keeps an empty balance from
+// running commands). The operator's API key is not charged.
 export async function execInRunBox(
   runId: string,
   userId: string,
@@ -121,15 +124,15 @@ export async function execInRunBox(
 ): Promise<BoxRunResult> {
   if (plan !== "operator") {
     try {
-      const cap = sandboxSecondsPerDay(plan)
-      if ((await sandboxSecondsToday(userId)) >= cap) {
+      const balance = await creditBalances(userId, plan)
+      if (balance.weekCents <= 0 || balance.monthCents <= 0) {
         return {
           ok: false,
-          output: `Today's sandbox time is used up (${Math.round(cap / 60)} minutes on the ${plan} plan). It resets tomorrow. Continue without the shell, or give the user what you have.`,
+          output: "Compute credits are used up for this cycle — they refill weekly and monthly. Continue without the shell, or give the user what you have.",
         }
       }
     } catch (error) {
-      console.error("[box] usage check failed:", error) // fail open: a database blip should not stop a task
+      console.error("[box] credit check failed:", error) // fail open: a database blip should not stop a task
     }
   }
   const started = Date.now()
@@ -140,7 +143,19 @@ export async function execInRunBox(
       ? { ...result, output: `[A fresh sandbox was started because the previous one was reclaimed; files from earlier commands are gone.]\n${result.output}` }
       : result
   } finally {
-    if (plan !== "operator") void addSandboxSeconds(userId, Math.max(1, Math.ceil((Date.now() - started) / 1000))).catch(() => {})
+    if (plan !== "operator") {
+      const seconds = Math.max(1, Math.ceil((Date.now() - started) / 1000))
+      void addSandboxSeconds(userId, seconds).catch(() => {})
+      // The balance can be drained between the pre-check and now (or by a manual adjustment): charge what is
+      // left rather than letting the command run free. The window for that is a few seconds on a single instance.
+      void debitCredits(userId, plan, seconds, "sandbox_exec", runId)
+        .then(async (debit) => {
+          if (debit.ok) return
+          const cents = Math.min(debit.weekLeft, debit.monthLeft)
+          if (cents > 0) await debitCredits(userId, plan, cents, "sandbox_exec", runId).catch(() => {})
+        })
+        .catch(() => {})
+    }
   }
 }
 

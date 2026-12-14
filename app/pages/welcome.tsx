@@ -117,7 +117,7 @@ export function WelcomePage(handle: Handle<WelcomePageProps>) {
                 </div>
               </div>
               {[
-                { id: "approved", title: "Finished", text: "The step ran. In a real server the channel would now be gone, and the teammate would sum up what it did." },
+                { id: "approved", title: "Finished", text: "The step ran. In a real server the channel would now be gone, and Controller would sum up what it did." },
                 { id: "rejected", title: "Stopped", text: "You stopped the run before the step finished, so the channel was not deleted. Steps that already ran are never undone." },
                 { id: "cancelled", title: "Cancelled", text: "You cancelled before it started, so nothing ran at all." },
               ].map((end) => (

@@ -39,7 +39,7 @@ export function TermsPage() {
           members. It can also search the web, make HTTP requests and run shell commands in an isolated sandbox, and on
           the Trial plan it can use a headless browser. You can attach up to five text files to a request; the agent
           reads them from its sandbox when needed. The agent can return up to five downloadable UTF-8 text files per
-          request, up to 1 MB each. The Console lets you search and, on the Trial plan, work with a named teammate; it also lets you switch
+          request, up to 1 MB each. The Console lets you search and start runs from a conversation; it also lets you switch
           supported tools off for an individual request, and those choices apply to that request.
         </p>
 

@@ -25,10 +25,9 @@ const CHAT_KEY = "console_chat_v1"
 const CONSENT_KEY = "console_cookie_consent_v1"
 // How many Search messages a signed-out visitor gets. The server enforces it (lib/guest.ts); this only words the UI.
 const GUEST_FREE = 5
-const MODE_KEY = "console_mode_v1"
 const TOOLS_KEY = "console_tools_off_v1"
-const MATE_CHAT_KEY = "console_mate_chat_v1"
-const MATE_KEY = "console_teammate_v1"
+// Removed with the Teammates feature; dropped from storage on load so nothing stale lingers.
+const LEGACY_KEYS = ["console_mode_v1", "console_mate_chat_v1", "console_teammate_v1"]
 const MAX_CHAT_ITEMS = 40
 const MAX_ITEMS = 50
 const POLL_MS = 1500
@@ -70,7 +69,7 @@ interface OpItem {
   runSteps?: RunStep[]
   outputs?: RunOutput[]
   // Which conversation started this run, so it can be shown under that conversation.
-  from?: "chat" | "mate"
+  from?: "chat"
   // Search has already put this run's answer into the conversation.
   told?: boolean
 }
@@ -82,8 +81,6 @@ const mergeRunStep = (steps: RunStep[] | undefined, next: RunStep): RunStep[] =>
   else list.push(next)
   return list.sort((a, b) => a.index - b.index)
 }
-
-type Mode = "chat" | "task"
 
 // Capability toggles in the "+" menu. Everything is on until the person turns it off; the list of switched-off ids
 // travels with each preview request and the server keeps those tools out of the plan. Browser, deep research and
@@ -130,11 +127,6 @@ interface ChatMsg {
   ts?: number
 }
 
-interface Teammate {
-  name: string
-  icon: number
-}
-
 interface DiscordStatus {
   connected: boolean
   configured: boolean
@@ -149,7 +141,31 @@ interface PreviewData {
   summary?: string
   agent_plan?: Record<string, unknown>
   scheduled?: ScheduleItem
+  estimate_cents?: number
 }
+
+interface CreditInfo {
+  weekCents: number
+  monthCents: number
+  weeklyGrantCents: number
+  monthlyGrantCents: number
+  debits: { delta_cents: number; reason: string; created_at: string | Date }[]
+}
+
+const DEBIT_LABELS: Record<string, string> = {
+  model_plan: "Plan",
+  model_turn: "Model step",
+  model_critic: "Review",
+  model_chat: "Chat",
+  sandbox_exec: "Computer time",
+  sandbox_browse: "Browser",
+  sandbox_research: "Deep research",
+  web_search_parallel: "Web search",
+  web_search_exa: "Web search",
+  http_request: "Web request",
+  composio_write: "App change",
+}
+const centsMoney = (cents: number) => `$${(Math.max(0, cents) / 100).toFixed(2)}`
 
 interface ScheduleItem {
   id: string
@@ -181,8 +197,11 @@ const stamp = (ts: number) => {
     : date.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + time
 }
 
-type View = "home" | "automations" | "artifacts" | "plugins"
-type Popup = "" | "menu"
+// Sidebar views. "home" is the conversation; the rest are full pages in the main area.
+// To add a view (e.g. "computer"): extend this union, add a nav button in the sidebar,
+// a branch in the cx-body switch at the bottom, and a goView() call site.
+type View = "home" | "computer" | "automations" | "artifacts" | "plugins"
+type Popup = "" | "menu" | "usage"
 
 const SIDE_KEY = "console_side_v1"
 const SESSIONS_SHOWN = 6
@@ -221,62 +240,6 @@ const ICON = {
   pencil: ["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"],
   trash: ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13", "M10 11v6M14 11v6"],
   sparkle: ["M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"],
-}
-
-const MATE_ICON_COUNT = 4
-
-// The four teammate icons: a clover, a pair of lobes, a set of bars and a triangle, each a soft blurred shape.
-const mateIcon = (index: number, cls?: string) => {
-  const id = "mi" + index
-  const defs = [
-    <radialGradient id={id} cx="50%" cy="50%" r="55%">
-      <stop offset="0" stop-color="#bdf08a" />
-      <stop offset="1" stop-color="#2f8a3d" />
-    </radialGradient>,
-    <radialGradient id={id} cx="50%" cy="50%" r="55%">
-      <stop offset="0" stop-color="#b9f5b0" />
-      <stop offset="1" stop-color="#1f9a4a" />
-    </radialGradient>,
-    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#7ef3f0" />
-      <stop offset="1" stop-color="#1c86c9" />
-    </linearGradient>,
-    <radialGradient id={id} cx="50%" cy="55%" r="60%">
-      <stop offset="0" stop-color="#ffd27a" />
-      <stop offset="1" stop-color="#e8880c" />
-    </radialGradient>,
-  ]
-  const shapes = [
-    <>
-      <circle cx="17" cy="17" r="8" fill={`url(#${id})`} />
-      <circle cx="31" cy="17" r="8" fill={`url(#${id})`} />
-      <circle cx="17" cy="31" r="8" fill={`url(#${id})`} />
-      <circle cx="31" cy="31" r="8" fill={`url(#${id})`} />
-      <circle cx="24" cy="24" r="4" fill="#12301a" />
-    </>,
-    <>
-      <ellipse cx="17" cy="24" rx="9" ry="12" fill={`url(#${id})`} />
-      <ellipse cx="31" cy="24" rx="9" ry="12" fill={`url(#${id})`} />
-      <rect x="22.5" y="9" width="3" height="30" rx="1.5" fill="#06210f" />
-    </>,
-    <>
-      <rect x="8" y="17" width="4" height="14" rx="2" fill={`url(#${id})`} />
-      <rect x="14.5" y="12" width="4" height="24" rx="2" fill={`url(#${id})`} />
-      <rect x="21" y="8" width="4" height="32" rx="2" fill={`url(#${id})`} />
-      <rect x="27.5" y="12" width="4" height="24" rx="2" fill={`url(#${id})`} />
-      <rect x="34" y="17" width="4" height="14" rx="2" fill={`url(#${id})`} />
-    </>,
-    <>
-      <path d="M24 7 L42 38 Q42.5 40 40 40 L8 40 Q5.5 40 6 38 Z" fill={`url(#${id})`} stroke={`url(#${id})`} stroke-width="3" stroke-linejoin="round" />
-      <path d="M24 22 L30 33 L18 33 Z" fill="#5a2c00" stroke="#5a2c00" stroke-width="2" stroke-linejoin="round" />
-    </>,
-  ]
-  return (
-    <svg class={cls} viewBox="0 0 48 48" aria-hidden="true">
-      <defs>{defs[index]}</defs>
-      {shapes[index]}
-    </svg>
-  )
 }
 
 const ic = (paths: string[], cls?: string) => (
@@ -336,13 +299,10 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   let loaded = false
   let hint = ""
   let hintIsError = false
-  let mode: Mode = "chat"
   let chatDraft = ""
-  let taskDraft = ""
   let messages: ChatMsg[] = []
   let chatBusy = false
   let busy = false
-  // Where the plan card is shown: right in the chat when the chat proposed the task, in the Teammates tab otherwise.
   let input: HTMLTextAreaElement | undefined
   let codeInput: HTMLInputElement | undefined
   let listEl: HTMLElement | undefined
@@ -364,13 +324,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   let drawerOpen = false
   let drawerSearch = ""
   let view: View = "home"
-  let teammate: Teammate | null = null
-  let mateName = ""
-  let mateIconPick = -1
-  let searchLog: ChatMsg[] = []
-  let mateLog: ChatMsg[] = []
-  let mateAsked = false
-  let runFrom: "chat" | "mate" = "chat"
   let userId = boot?.id ?? ""
   // A visitor who is not signed in: Search only, a few free messages, nothing stored on the server but a counter.
   let isGuest = boot?.guest === true
@@ -416,6 +369,9 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   const requestedConnectors = new Set<string>()
   let attachments: Attachment[] = []
   let uploading = 0
+  // Compute-credit balances for the Usage pill; refetched while runs are live so the numbers tick down.
+  let credits: CreditInfo | null = null
+  let creditsAt = 0
   let fileInput: HTMLInputElement | undefined
   let codeDraft = ""
   let codeError = ""
@@ -435,7 +391,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     handle.update()
     handle.queueTask(autosize)
   }
-  const draft = () => (mode === "chat" ? chatDraft : taskDraft)
+  const draft = () => chatDraft
   // The task input and the code input replace each other, so a saved reference can be a removed node.
   const focusInput = () => {
     if (input?.isConnected) input.focus()
@@ -446,8 +402,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     hintIsError = isError
   }
   const setDraft = (value: string) => {
-    if (mode === "chat") chatDraft = value
-    else taskDraft = value
+    chatDraft = value
     if (input?.isConnected) input.value = value
   }
   const save = () =>
@@ -459,7 +414,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   const saveChat = () => {
     // A guest who rejected cookies keeps nothing on this device.
     if (isGuest && consent !== "accepted") return
-    store.save(mode === "chat" ? CHAT_KEY : MATE_CHAT_KEY, messages, MAX_CHAT_ITEMS)
+    store.save(CHAT_KEY, messages, MAX_CHAT_ITEMS)
   }
   const patch = (id: string, change: Partial<OpItem>) => {
     items = items.map((item) => (item.id === id ? { ...item, ...change } : item))
@@ -578,91 +533,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     if (restoreFocus) plusBtn?.focus()
   }
 
-  const canTeam = () => userPlan === "trial"
-  const mateKey = () => MATE_KEY + (userId ? ":" + userId : "")
-
-  // Search and Teammates each keep their own conversation. Switching modes swaps which one is on screen.
-  const switchLog = (next: Mode) => {
-    if (mode === next) return
-    if (mode === "chat") searchLog = messages
-    else mateLog = messages
-    mode = next
-    messages = next === "chat" ? searchLog : mateLog
-    try {
-      localStorage.setItem(MODE_KEY, next)
-    } catch {}
-  }
-
-  const loadTeammate = () => {
-    teammate = null
-    if (!canTeam()) return
-    try {
-      const raw = JSON.parse(localStorage.getItem(mateKey()) || "null") as { name?: unknown; icon?: unknown } | null
-      if (raw && typeof raw.name === "string" && raw.name.trim() && typeof raw.icon === "number" && raw.icon >= 0 && raw.icon < MATE_ICON_COUNT) {
-        teammate = { name: raw.name.trim().slice(0, 40), icon: Math.floor(raw.icon) }
-      }
-    } catch {}
-  }
-
-  // A teammate speaks first: with nothing typed yet it opens the conversation with a question of its own.
-  const askFirst = async () => {
-    if (!teammate || mateAsked || chatBusy || messages.length || mode !== "task") return
-    mateAsked = true
-    chatBusy = true
-    refresh()
-    let text = ""
-    try {
-      const r = await api<{ reply?: string }>("/api/controller/chat", {
-        body: { proactive: true, teammate: { name: teammate.name }, history: [] },
-        timeout: SLOW_API_MS,
-        signal: handle.signal,
-      })
-      if (r.ok && r.data.reply) text = r.data.reply
-    } catch {}
-    if (handle.signal.aborted) return
-    if (!text) text = `Hi, I'm ${teammate.name}. What should we work on first? Tell me the goal and I'll start right away, or ask me anything.`
-    const entry: ChatMsg = { role: "assistant", text, ts: Date.now() }
-    if (mode === "task") {
-      messages = [...messages, entry]
-      saveChat()
-    } else {
-      mateLog = [...mateLog, entry]
-      store.save(MATE_CHAT_KEY, mateLog, MAX_CHAT_ITEMS)
-    }
-    chatBusy = false
-    refresh()
-    scrollDown()
-  }
-
-  const createTeammate = () => {
-    const name = mateName.trim().slice(0, 40)
-    if (!name || mateIconPick < 0 || teammate || !canTeam()) return
-    teammate = { name, icon: mateIconPick }
-    try {
-      localStorage.setItem(mateKey(), JSON.stringify(teammate))
-    } catch {}
-    mateName = ""
-    mateIconPick = -1
-    mateAsked = false
-    refresh()
-    void askFirst()
-  }
-
-  const setMode = (next: Mode) => {
-    if (next === "task" && !canTeam()) next = "chat"
-    if (mode === next && view === "home") return
-    view = "home"
-    sideOpenMobile = false
-    switchLog(next)
-    menuOpen = false
-    say("")
-    if (input?.isConnected) input.value = draft()
-    refresh()
-    if (messages.length) scrollDown()
-    setTimeout(focusInput, 30)
-    if (next === "task") void askFirst()
-  }
-
   const loadDiscord = async () => {
     try {
       const r = await api<DiscordStatus>("/api/controller/discord", { signal: handle.signal })
@@ -710,6 +580,20 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     }
   }
 
+  const loadCredits = async () => {
+    if (isGuest) return
+    try {
+      const r = await api<CreditInfo>("/api/controller/credits", { signal: handle.signal })
+      if (r.ok && r.data) {
+        credits = r.data
+        creditsAt = Date.now()
+        refresh()
+      }
+    } catch {
+      // Balances are auxiliary; keep the last known numbers on a failed refresh.
+    }
+  }
+
   const openDrawer = () => {
     if (!drawerOpen) {
       drawerOpen = true
@@ -748,17 +632,11 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       userPlan = null
       userId = ""
       userName = ""
-      switchLog("chat")
       view = "home"
       refresh()
       scrollDown()
       setTimeout(focusInput, 30)
       return
-    }
-    loadTeammate()
-    if (!canTeam() && mode === "task") {
-      switchLog("chat")
-      view = "home"
     }
     refresh()
     scrollDown()
@@ -766,8 +644,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     loadSchedules()
     void loadRunSessions()
     void loadConnectors()
+    void loadCredits()
     setTimeout(focusInput, 30)
-    if (mode === "task") void askFirst()
   }
 
   // The Console is an overlay on whatever page the person is on. It stays mounted while closed,
@@ -835,10 +713,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     selectedSessionId = ""
     drawerOpen = false
     view = "home"
-    // A new session is a fresh Search conversation.
-    switchLog("chat")
+    // A new session is a fresh conversation.
     messages = []
-    searchLog = []
     saveChat()
     setDraft("")
     say("")
@@ -873,7 +749,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       const id = r.data.command_id
       if (!r.ok || !id) return reason(r, "Could not start that request.")
       const ts = Date.now()
-      items = [...items, { id, prompt, ts, status: r.data.status || "processing", note: "", from: origin === "chat" ? runFrom : undefined }].slice(-MAX_ITEMS)
+      items = [...items, { id, prompt, ts, status: r.data.status || "processing", note: "", from: origin === "chat" ? ("chat" as const) : undefined }].slice(-MAX_ITEMS)
       if (origin === "task") selectedSessionId = id
       runSessions = [
         { id, prompt, status: r.data.status || "processing", kind: "agent", ts },
@@ -892,7 +768,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     }
   }
 
-  const startGoal = async (prompt: string, origin: "task" | "chat"): Promise<string | null> => {
+  const startGoal = async (prompt: string, origin: "task" | "chat", computer = false): Promise<string | null> => {
     busy = true
     if (origin === "task") say("Starting…")
     refresh()
@@ -903,10 +779,11 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
         body: {
           prompt,
           tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          off: [],
+          // Computer keeps the shell, files and web search; browser, deep research and helpers stay off.
+          off: computer ? ["browser", "research", "subagents"] : [],
           files: attachments.map((file) => file.id),
           // Search works in a limited sandbox: artifact files only, no shell commands.
-          ...(origin === "chat" && runFrom === "chat" ? { scope: "search" } : {}),
+          ...(origin === "chat" ? { scope: "search" } : {}),
         },
         timeout: SLOW_API_MS,
         signal: handle.signal,
@@ -930,7 +807,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     if (plan && !problem) problem = await executePlan(plan, prompt, origin)
     busy = false
     if (!handle.signal.aborted) {
-      if (origin === "task" && (problem || plan)) say(problem ?? "Started.", Boolean(problem))
+      const estimate = plan?.estimate_cents ? ` — about ${centsMoney(plan.estimate_cents)} of compute credits` : ""
+      if (origin === "task" && (problem || plan)) say(problem ?? `Started${estimate}.`, Boolean(problem))
       refresh()
       if (origin === "task" && problem) focusInput()
     }
@@ -951,14 +829,13 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     const unsend = () => {
       messages = messages.slice(0, -1)
       saveChat()
-      if (mode === "chat") chatDraft = text
-      else taskDraft = text
+      chatDraft = text
       if (input?.isConnected) input.value = text
     }
     try {
       // Tier 1: the deterministic template layer, same one the server runs first — instant and free.
       // It needs the live Discord/plan context, so it only answers once both are known.
-      if (mode === "chat" && discordLoaded && userPlan !== null) {
+      if (discordLoaded && userPlan !== null) {
         const canned = chatReply(text, {
           discord: discord.connected ? `connected (${discord.guild?.name ?? "Discord server"})` : "not connected",
           plan: userPlan === "trial" ? "Trial" : userPlan === "free" ? "Free" : "none",
@@ -973,7 +850,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
           message: text,
           history,
           ...(isGuest ? { consent: consent === "accepted" ? "accepted" : "rejected" } : {}),
-          ...(mode === "task" && teammate ? { teammate: { name: teammate.name } } : {}),
         },
         timeout: SLOW_API_MS,
         signal: handle.signal,
@@ -986,8 +862,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
         say(reason(r, "Could not get a reply."), true)
         unsend()
       } else if (r.data.task && !isGuest) {
-        // Search and teammates act on what they are asked: the run starts right away and shows up under the reply.
-        runFrom = mode === "chat" ? "chat" : "mate"
+        // The conversation acts on what it is asked: the run starts right away and shows up under the reply.
         const problem = await startGoal(r.data.task, "chat")
         pushAssistant(problem ?? r.data.reply, !problem)
       } else {
@@ -1014,8 +889,9 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     event.preventDefault()
     const text = draft().trim()
     if (!text || chatBusy || busy) return
-    // The Automations page writes schedules and one-off tasks directly; everywhere else is a conversation.
+    // Automations and Computer write schedules and tasks directly; everywhere else is a conversation.
     if (view === "automations") void startGoal(text, "task")
+    else if (view === "computer") void startGoal(text, "task", true)
     else void sendChat(text)
   }
 
@@ -1236,13 +1112,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
             ? "That was cancelled."
             : item.note || "That did not work out. Try asking again."
       const entry: ChatMsg = { role: "assistant", text, ts: Date.now() }
-      if (mode === "chat") {
-        messages = [...messages, entry].slice(-MAX_CHAT_ITEMS)
-        saveChat()
-      } else {
-        searchLog = [...searchLog, entry].slice(-MAX_CHAT_ITEMS)
-        store.save(CHAT_KEY, searchLog, MAX_CHAT_ITEMS)
-      }
+      messages = [...messages, entry].slice(-MAX_CHAT_ITEMS)
+      saveChat()
     }
     if (changed) {
       save()
@@ -1367,6 +1238,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
           } catch {}
         }),
       )
+      // Debits land in real time during a run — refresh the Usage numbers while anything is live.
+      if (!isGuest && items.some((item) => !FINAL.has(item.status)) && Date.now() - creditsAt > 8000) void loadCredits()
     } finally {
       polling = false
     }
@@ -1402,7 +1275,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     selectedSessionId = session.id
     drawerOpen = false
     view = "home"
-    setMode(mode)
     save()
     refresh()
     if (!isOpen) open()
@@ -1418,21 +1290,17 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
         .load<ChatMsg>(key)
         .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string")
         .map((m) => ({ role: m.role, text: m.text, ts: typeof m.ts === "number" ? m.ts : undefined }))
-    searchLog = loadLog(CHAT_KEY)
-    mateLog = loadLog(MATE_CHAT_KEY)
-    messages = searchLog
+    messages = loadLog(CHAT_KEY)
     try {
       const saved = localStorage.getItem(CONSENT_KEY)
       consent = saved === "accepted" || saved === "rejected" ? saved : ""
     } catch {}
     try {
-      if (localStorage.getItem(MODE_KEY) === "task") {
-        mode = "task"
-        messages = mateLog
-      }
       sideCollapsed = localStorage.getItem(SIDE_KEY) === "collapsed"
       // Capability toggles no longer exist; drop any choice saved by an earlier version so nothing stays switched off unseen.
       localStorage.removeItem(TOOLS_KEY)
+      // Teammates are gone; drop their saved conversation, name and icon picks.
+      for (const key of LEGACY_KEYS) localStorage.removeItem(key)
     } catch {}
     loaded = true
     refresh()
@@ -1490,8 +1358,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
           } else if (sessionMenuId) {
             sessionMenuId = ""
             refresh()
-          } else if (mode === "task" && canTeam() && !teammate) {
-            setMode("chat")
           } else if (popup) {
             popup = ""
             refresh()
@@ -1690,9 +1556,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     </div>
   )
 
-  const runsFrom = (from: "chat" | "mate") => items.filter((item) => item.from === from)
-
-  // Search: an ordinary conversation. When a message asks for work, the run starts and appears right under it.
+  // The conversation: an ordinary chat. When a message asks for work, the run starts and appears right under it.
   const chatView = () => (
     <div class="cp-chat">
       {messages.map((m, index) => (
@@ -1701,156 +1565,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
         </div>
       ))}
       {chatBusy ? <div class="cp-msg bot typing">…</div> : null}
-    </div>
-  )
-
-  // Teammates: the same conversation, from a named teammate with its own icon.
-  // How a teammate shows its work: a status line, then each step with a tick, then the answer as text.
-  const mateRun = (item: OpItem, mate: Teammate) => {
-    const live = !FINAL.has(item.status)
-    const steps = item.runSteps ?? []
-    const status = live
-      ? steps.length || (item.live && item.live !== "Thinking…")
-        ? "Working…"
-        : "Thinking…"
-      : item.status === "completed"
-        ? "Finished"
-        : item.status === "cancelled"
-          ? "Stopped"
-          : "Stopped with a problem"
-    return (
-      <div key={item.id} class="cx-mate-msg cx-mate-run">
-        <div class="cx-mate-who">
-          <span class={live ? "cx-mate-av busy" : "cx-mate-av"}>{mateIcon(mate.icon)}</span>
-          <div class="cx-mate-status">{status}</div>
-          {live ? (
-            <button class="op-cancel cx-stop" type="button" disabled={cancelling.has(item.id)} mix={on("click", () => cancelOp(item))}>
-              Stop
-            </button>
-          ) : null}
-        </div>
-        {steps.length ? (
-          <ul class="cx-steps">
-            {steps.map((step) => (
-              <li key={step.index} class={step.state === "done" ? "done" : step.state === "failed" ? "fail" : "now"}>
-                <span class="cx-step-mark">{step.state === "done" ? ic(ICON.check) : step.state === "failed" ? ic(ICON.x) : <i />}</span>
-                <span>{step.label || step.tool}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {!live && item.note ? <p>{item.note}</p> : null}
-        {!live && item.outputs?.length ? (
-          <div class="cp-output-files">
-            {item.outputs.map((file) => (
-              <a key={file.id} class="cp-output-file" href={`/api/controller/agent/output/${encodeURIComponent(item.id)}/${encodeURIComponent(file.id)}`} download={file.name}>
-                {file.name} <span>{fmtSize(file.size)}</span>
-              </a>
-            ))}
-          </div>
-        ) : null}
-      </div>
-    )
-  }
-
-  const mateThread = () => {
-    const mate = teammate
-    if (!mate) return null
-    // Same look as a working run: the teammate's small icon, an optional status word, then the text.
-    const speaker = (status?: string, busy?: boolean) => (
-      <div class="cx-mate-who">
-        <span class={busy ? "cx-mate-av busy" : "cx-mate-av"}>{mateIcon(mate.icon)}</span>
-        {status ? <div class="cx-mate-status">{status}</div> : null}
-      </div>
-    )
-    return (
-      <div class="cp-chat cx-mate-chat">
-        {messages.length === 0 && !chatBusy ? (
-          <div class="cx-mate-empty">
-            <span class="cx-mate-av big">{mateIcon(mate.icon)}</span>
-            <h2>{mate.name}</h2>
-          </div>
-        ) : (
-          <div class="cx-mate-chip">
-            {mateIcon(mate.icon, "cx-mate-mini")}
-            <span>{mate.name}</span>
-          </div>
-        )}
-        {messages.map((m, index) =>
-          m.role === "user" ? (
-            <div key={index} class="cp-msg user">
-              {m.text}
-            </div>
-          ) : (
-            <div key={index} class="cx-mate-msg cx-mate-run">
-              {speaker()}
-              <p>{m.text}</p>
-            </div>
-          ),
-        )}
-        {chatBusy ? (
-          <div class="cx-mate-msg cx-mate-run">{speaker("Thinking…", true)}</div>
-        ) : null}
-        {runsFrom("mate").map((item) => mateRun(item, mate))}
-      </div>
-    )
-  }
-
-  // A trial gets one teammate. Switching to Teammates without one opens this over the screen, and nothing else in
-  // the tab works until it is made. Closing it goes back to Search.
-  const mateOverlay = () => (
-    <div
-      class="cx-modal"
-      mix={on("click", (event) => {
-        if (event.target === event.currentTarget) setMode("chat")
-      })}
-    >
-      <div class="cx-dialog cx-mate-dialog" role="dialog" aria-modal="true" aria-label="Create your teammate">
-        <button class="cx-x" type="button" aria-label="Back to Search" mix={on("click", () => setMode("chat"))}>
-          {ic(ICON.x)}
-        </button>
-        <span class="cx-mate-av big" aria-hidden="true">
-          {mateIcon(mateIconPick >= 0 ? mateIconPick : 0)}
-        </span>
-        <h2>Create your teammate</h2>
-        <p class="cx-lede">Teammates need a teammate first. Choose an icon and give it a name. Your trial includes one.</p>
-        <div class="cx-icons" role="radiogroup" aria-label="Teammate icon">
-          {[0, 1, 2, 3].map((i) => (
-            <button key={i} class="cx-icon-pick" type="button" role="radio" aria-checked={mateIconPick === i ? "true" : "false"} aria-label={"Icon " + (i + 1)} mix={on("click", () => { mateIconPick = i; refresh() })}>
-              {mateIcon(i)}
-            </button>
-          ))}
-        </div>
-        <form
-          class="cx-create-form"
-          autoComplete="off"
-          mix={on("submit", (event) => {
-            event.preventDefault()
-            createTeammate()
-          })}
-        >
-          <input
-            class="cx-name"
-            type="text"
-            maxLength={40}
-            placeholder="Name your teammate"
-            aria-label="Teammate name"
-            value={mateName}
-            mix={[
-              on("input", (event) => {
-                mateName = event.currentTarget.value
-                refresh()
-              }),
-              ref((node) => {
-                setTimeout(() => node.focus(), 30)
-              }),
-            ]}
-          />
-          <button class="cx-btn-dark" type="submit" disabled={!mateName.trim() || mateIconPick < 0}>
-            Create teammate
-          </button>
-        </form>
-      </div>
     </div>
   )
 
@@ -2053,8 +1767,9 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     drawerSearch = ""
     if (next === "automations") void loadSchedules()
     if (next === "plugins") void loadConnectors()
+    if (next === "computer") void loadCredits()
     refresh()
-    if (next === "home") setTimeout(focusInput, 30)
+    if (next === "home" || next === "computer") setTimeout(focusInput, 30)
   }
 
   const togglePopup = (next: Popup) => {
@@ -2075,7 +1790,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   }
 
   const fillDraft = (text: string) => {
-    if (view !== "home" && view !== "automations") view = "home"
+    if (view !== "home" && view !== "automations" && view !== "computer") view = "home"
     setDraft(text)
     refresh()
     focusInput()
@@ -2127,7 +1842,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     view = "home"
     popup = ""
     sideOpenMobile = false
-    if (mode !== "task") setMode("task")
     refresh()
     if (target) {
       selectedSessionId = target.id
@@ -2139,20 +1853,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
 
   const pick = (pool: string[]) => [0, 1, 2].map((i) => pool[(ideaSeed * 3 + i) % pool.length]).filter((v, i, all) => all.indexOf(v) === i)
 
-  const modeSwitch = (attention: boolean) => (
-    <div class="cx-seg" role="tablist" aria-label="Console mode">
-      <button type="button" role="tab" aria-selected={mode === "chat" ? "true" : "false"} mix={on("click", () => setMode("chat"))}>
-        {ic(ICON.search)}
-        Search
-      </button>
-      <button type="button" role="tab" aria-selected={mode === "task" ? "true" : "false"} mix={on("click", () => setMode("task"))}>
-        {ic(ICON.monitor)}
-        Teammates
-        {attention && mode !== "task" ? <i class="cx-dot" aria-label="Needs attention" /> : null}
-      </button>
-    </div>
-  )
-
   // ---- Guests -------------------------------------------------------------------------------------------------------
   const chooseConsent = (choice: "accepted" | "rejected") => {
     consent = choice
@@ -2162,7 +1862,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       if (choice === "rejected") localStorage.removeItem(CHAT_KEY)
     } catch {}
     if (choice === "rejected") {
-      searchLog = []
       messages = []
     }
     refresh()
@@ -2209,24 +1908,24 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       </p>
     ) : null
 
-  // The message box, shared by the home page, the Ask conversation and the Automations page.
-  const composer = (o: { dock?: boolean; auto?: boolean; attention: boolean }) => {
+  // The message box, shared by the home page and the Automations page.
+  const composer = (o: { dock?: boolean; auto?: boolean } = {}) => {
     // A guest chooses about cookies first (the choice decides how their free messages are counted).
     const guestLocked = isGuest && loaded && !consent
     const inputDisabled = chatBusy || busy || guestLocked
     const value = draft().trim()
-    // Search has no shell to open files with, so attaching files is a Teammates (and Automations) feature.
-    const canAttach = (userPlan === "trial" || userPlan === "free") && (mode === "task" || view === "automations")
+    // Search has no shell to open files with; attaching is for tasks that can use files (Automations, Computer).
+    const canAttach = (userPlan === "trial" || userPlan === "free") && (view === "automations" || view === "computer")
     const dir = o.dock ? "up" : "down"
     const placeholder = guestLocked
       ? "Choose a cookie option below to start"
       : isGuest
         ? "Ask anything about Controller…"
-        : o.auto
-      ? "Or type what you want your automation to do"
-      : mode === "task" && teammate
-        ? `Message ${teammate.name}…`
-        : "Ask or do anything…"
+        : view === "computer"
+          ? "Describe a computing task — run code, work with files, build something…"
+          : o.auto
+            ? "Or type what you want your automation to do"
+            : "Ask or do anything…"
     const mic = speechCtor() !== undefined
     return (
       <div class="cx-composer">
@@ -2252,12 +1951,11 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
               rows={1}
               maxLength={2000}
               placeholder={placeholder}
-              aria-label={mode === "task" && teammate ? "Message " + teammate.name : "Message"}
+              aria-label="Message"
               disabled={inputDisabled}
               mix={[
                 on("input", (event) => {
-                  if (mode === "chat") chatDraft = event.currentTarget.value
-                  else taskDraft = event.currentTarget.value
+                  chatDraft = event.currentTarget.value
                   refresh()
                 }),
                 on("keydown", (event) => {
@@ -2360,7 +2058,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
                 />
               </div>
               )}
-              {!o.auto ? (canTeam() ? modeSwitch(o.attention) : <span class="cx-seg cx-seg-one"><span>{ic(ICON.search)}Search</span></span>) : null}
               <div class="cx-tools-r">
                 {mic ? (
                   <button class={listening ? "cx-mic on" : "cx-mic"} type="button" aria-label={listening ? "Stop voice input" : "Voice input"} aria-pressed={listening ? "true" : "false"} mix={on("click", toggleDictation)}>
@@ -2455,32 +2152,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     )
   }
 
-  const homeView = (attention: boolean) => {
-    if (mode === "task" && canTeam()) {
-      if (!teammate) {
-        return (
-          <div class="cx-hero">
-            <div class="cx-mark">{ic(ICON.monitor)}</div>
-            <h1 class="cx-h1">Teammates</h1>
-          </div>
-        )
-      }
-      return (
-        <div class="cx-thread">
-          <section
-            class="cx-list cp-list"
-            aria-live="polite"
-            aria-label="Conversation"
-            mix={ref((node) => {
-              listEl = node
-            })}
-          >
-            {mateThread()}
-          </section>
-          <div class="cx-dock">{composer({ dock: true, attention })}</div>
-        </div>
-      )
-    }
+  const homeView = () => {
     // Picking a run in the sidebar brings the overview back so the run is in view.
     const chatThread = (messages.length > 0 || chatBusy) && !selectedSessionId
     if (chatThread) {
@@ -2497,7 +2169,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
             {chatView()}
           </section>
           <div class="cx-dock">
-            {guestBlock() ?? composer({ dock: true, attention })}
+            {guestBlock() ?? composer({ dock: true })}
             {guestConsent()}
             {guestNote()}
           </div>
@@ -2509,7 +2181,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
         <div class="cx-hero">
           <div class="cx-mark">{ic(ICON.search)}</div>
           <h1 class="cx-h1">What do you want to know?</h1>
-          {guestBlock() ?? composer({ attention })}
+          {guestBlock() ?? composer()}
           {guestConsent()}
           {guestNote()}
           {guestOver ? null : chips()}
@@ -2520,7 +2192,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       <div class="cx-hero">
         <div class="cx-mark">{ic(ICON.monitor)}</div>
         <h1 class="cx-h1">What should we work on?</h1>
-        {composer({ attention })}
+        {composer()}
         {chips()}
         {setupCard()}
         <section class="cx-task cp-list" aria-live="polite" aria-label="Sessions">
@@ -2530,7 +2202,51 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     )
   }
 
-  const automationsView = (attention: boolean) => {
+  const COMPUTER_IDEAS = [
+    { title: "Crunch some data", text: "Summarise a CSV or JSON file you attach", prompt: "Summarise the attached file: totals, averages and anything notable.", icon: ICON.doc },
+    { title: "Run some code", text: "Write and run a script in the sandbox", prompt: "Write a Python script that solves the following and show me the output.", icon: ICON.code },
+    { title: "Build a small tool", text: "A script or page you can download afterwards", prompt: "Build me a small command-line tool that ", icon: ICON.monitor },
+  ]
+
+  const computerView = () => {
+    if (isGuest) {
+      return (
+        <div class="cx-hero">
+          <div class="cx-mark">{ic(ICON.code)}</div>
+          <h1 class="cx-h1">Your computer, on demand</h1>
+          <p class="cx-lede">Computer runs code and works with files in a sandboxed machine, metered in compute credits. Create a free account to use it.</p>
+          <div class="cx-center">
+            <a class="cx-btn-dark" href="/signup">Create a free account</a>
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div class="cx-hero">
+        <div class="cx-mark">{ic(ICON.code)}</div>
+        <h1 class="cx-h1">Your computer, on demand</h1>
+        <p class="cx-lede">
+          Give it a computing task — run code, work with files, build something small. It runs in a sandboxed computer
+          {credits ? ` · ${centsMoney(credits.weekCents)} left this week, ${centsMoney(credits.monthCents)} this month` : ""}.
+        </p>
+        {composer()}
+        <div class="cx-sugg">
+          {COMPUTER_IDEAS.map((idea) => (
+            <button key={idea.title} type="button" mix={on("click", () => fillDraft(idea.prompt))}>
+              {ic(idea.icon)}
+              <b>{idea.title}</b>
+              <span>{idea.text}</span>
+            </button>
+          ))}
+        </div>
+        <section class="cx-task cp-list" aria-live="polite" aria-label="Computer sessions">
+          {taskView()}
+        </section>
+      </div>
+    )
+  }
+
+  const automationsView = () => {
     const picks = [0, 1, 2].map((i) => AUTO_IDEAS[(ideaSeed * 3 + i) % AUTO_IDEAS.length])
     return (
       <>
@@ -2582,7 +2298,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
             ))}
           </div>
         </div>
-        <div class="cx-auto-dock">{composer({ dock: true, auto: true, attention })}</div>
+        <div class="cx-auto-dock">{composer({ dock: true, auto: true })}</div>
       </>
     )
   }
@@ -2886,6 +2602,10 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
               </button>
               {isGuest ? null : (
                 <>
+              <button class="cx-nav-item" type="button" aria-current={view === "computer" ? "page" : undefined} mix={on("click", () => goView("computer"))}>
+                {ic(ICON.code)}
+                Computer
+              </button>
               <button class="cx-nav-item" type="button" aria-current={view === "automations" ? "page" : undefined} mix={on("click", () => goView("automations"))}>
                 {ic(ICON.bolt)}
                 Automations
@@ -2906,24 +2626,12 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
             {isGuest ? (
               <div class="cx-guest-side">
                 <b>Try Controller free</b>
-                <p>Search is free for {GUEST_FREE} messages. An account adds runs, automations, connectors and a Trial with teammates.</p>
+                <p>Search is free for {GUEST_FREE} messages. An account adds runs, automations, connectors and a 30-day Trial.</p>
                 <a class="cx-btn-dark" href="/signup">Create a free account</a>
                 <a class="cx-btn-line" href="/login">Log in</a>
               </div>
             ) : (
               <>
-            {canTeam() && teammate ? (
-              <>
-                <div class="cx-sec-head">
-                  <span>Teammates</span>
-                </div>
-                <button class={mode === "task" && view === "home" ? "cx-sess cx-mate-item selected" : "cx-sess cx-mate-item"} type="button" mix={on("click", () => setMode("task"))}>
-                  {mateIcon(teammate.icon, "cx-mate-mini")}
-                  <span>{teammate.name}</span>
-                </button>
-              </>
-            ) : null}
-
             <div class="cx-sec-head">
               <span>Sessions</span>
             </div>
@@ -3050,6 +2758,20 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
                 <a class="cx-top-cta" href="/signup">Sign up</a>
               </>
             ) : null}
+            {isGuest ? null : (
+              <button
+                class="cx-usage"
+                type="button"
+                aria-haspopup="true"
+                aria-expanded={popup === "usage" ? "true" : "false"}
+                title="Compute credits"
+                mix={on("click", () => togglePopup("usage"))}
+              >
+                {ic(ICON.bolt)}
+                <span>Usage</span>
+                {credits ? <b>{centsMoney(Math.min(credits.weekCents, credits.monthCents))}</b> : null}
+              </button>
+            )}
             <div data-pop="" style={{ position: "relative" }}>
               <button class="cx-ib" type="button" aria-label="Menu" aria-haspopup="true" aria-expanded={popup === "menu" ? "true" : "false"} mix={on("click", () => togglePopup("menu"))}>
                 {ic(ICON.menu)}
@@ -3077,12 +2799,40 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
                 </div>
               ) : null}
             </div>
+            {popup === "usage" ? (
+              <div class="cx-pop top-right" data-pop="" role="dialog" aria-label="Usage">
+                <h4>Compute credits</h4>
+                {credits ? (
+                  <>
+                    <div class="cx-pop-row"><span>This week</span><b>{centsMoney(credits.weekCents)} left</b></div>
+                    <div class="cx-pop-row"><span>This month</span><b>{centsMoney(credits.monthCents)} left</b></div>
+                    <div class="cx-pop-row"><span>Weekly grant</span><span>{centsMoney(credits.weeklyGrantCents)}</span></div>
+                    <div class="cx-pop-row"><span>Monthly grant</span><span>{centsMoney(credits.monthlyGrantCents)}</span></div>
+                    {credits.debits.length ? (
+                      <>
+                        <hr />
+                        <h4>Recent</h4>
+                        {credits.debits.slice(0, 6).map((d) => (
+                          <div class="cx-pop-row" key={String(d.created_at) + d.reason}>
+                            <span>{DEBIT_LABELS[d.reason] ?? d.reason}</span>
+                            <span>−{centsMoney(-d.delta_cents)} · {stamp(typeof d.created_at === "string" ? Date.parse(d.created_at) : d.created_at.getTime())}</span>
+                          </div>
+                        ))}
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  <p>Loading balances…</p>
+                )}
+                <hr />
+                <a href="/plan" role="menuitem">Plans &amp; more compute</a>
+              </div>
+            ) : null}
           </header>
           <div class="cx-body">
-            {view === "automations" ? automationsView(needsAttention) : view === "artifacts" ? artifactsView() : view === "plugins" ? pluginsView() : homeView(needsAttention)}
+            {view === "computer" ? computerView() : view === "automations" ? automationsView() : view === "artifacts" ? artifactsView() : view === "plugins" ? pluginsView() : homeView() /* new views branch in here */}
           </div>
         </div>
-        {mode === "task" && canTeam() && !teammate ? mateOverlay() : null}
       </div>
     )
   }

@@ -5,7 +5,7 @@ import { DocSpy } from "../ui/doc-spy.tsx"
 export const meta: PageMeta = {
   title: "Docs · Controller",
   description:
-    "How to use Controller: the Console (Search, Teammates, Automations, Artifacts, Connectors and Sessions), plans, request statuses, safety and how requests run under the hood.",
+    "How to use Controller: the Console (Search, Automations, Artifacts, Connectors and Sessions), plans, request statuses, safety and how requests run under the hood.",
   styles: ["/site.css"],
 }
 
@@ -57,19 +57,15 @@ export function DocsPage() {
 
         <h2 id="console">The Console</h2>
         <p>
-          The Console opens over any page. The sidebar holds Automations, Artifacts and Connectors, your teammate (on
-          Trial) and your recent Sessions; the main area is a conversation.
+          The Console opens over any page. The sidebar holds Automations, Artifacts, Connectors and your recent
+          Sessions; the main area is a conversation.
         </p>
         <ul>
           <li>
             <b>Search.</b> A conversation that can also act. Ask a question and you get an answer; ask for work and a
-            run starts right under the reply. Search keeps its history in your browser.
-          </li>
-          <li>
-            <b>Teammates.</b> Trial plans can create a named teammate with its own icon. It opens with a question of
-            its own, then takes on tasks. While it works you see <b>Thinking…</b>, then <b>Working…</b> with each step
-            ticked off as it finishes, and a <b>Finished</b> summary with any files it made. You can attach text files,
-            switch tools off for a task, and press Stop at any time.
+            run starts right under the reply. While a run works you see its live steps, and when it finishes the
+            answer arrives right in the conversation. You can switch tools off for a task, and press Stop at any
+            time. Search keeps its history in your browser.
           </li>
           <li>
             <b>Automations.</b> Tasks that run on a daily or weekly schedule. See Scheduled runs below.
@@ -105,7 +101,7 @@ export function DocsPage() {
         <h2 id="plans">Plans</h2>
         <ul>
           <li>
-            <b>Trial.</b> Full access for 30 days: a named teammate in the Console, deep research, browser automation, 25 popular connected apps (with
+            <b>Trial.</b> Full access for 30 days: deep research, browser automation, 25 popular connected apps (with
             requests for others available in the Console), a longer shell timeout and an open sandbox network. It can be
             claimed once per account. When it ends, your plan resets and you choose again.
           </li>
@@ -140,7 +136,7 @@ export function DocsPage() {
 
         <h2 id="statuses">Request statuses</h2>
         <p>
-          In Teammates a task reads as a status line next to your teammate's icon: <b>Thinking…</b> while it plans,
+          A run reads as a status line while it works and a result when it finishes: <b>Thinking…</b> while it plans,
           <b>Working…</b> with a tick for every finished step, then <b>Finished</b>, <b>Stopped</b> if you cancelled it,
           or <b>Stopped with a problem</b>. Sessions and Search label the same states like this:
         </p>
@@ -243,11 +239,11 @@ export function DocsPage() {
 
       <div class="faq">
         <details>
-          <summary>What is the difference between Search and Teammates?</summary>
+          <summary>What is the difference between Search and Automations?</summary>
           <div class="ans">
             <p>
-              Search is a quick conversation that can also start a run. A teammate is a named agent on the Trial plan
-              that you hand tasks to and watch work, step by step, from Thinking… to Finished.
+              Search is a conversation that can also start a run the moment you ask for work. Automations are the
+              same runs on a schedule — daily or weekly — with the results delivered automatically.
             </p>
           </div>
         </details>

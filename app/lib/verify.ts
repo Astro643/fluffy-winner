@@ -4,7 +4,8 @@
 // one asked. A "gap" verdict sends the run back to work (bounded retries in runner.ts); any failure of
 // the critic itself fails open, so a flaky endpoint can never block a finished run.
 import { modalGenerateJson, modalLlmEnabled } from "./modal-llm.ts";
-import type { AgentTodos } from "./agent.ts";
+import { debitCredits } from "./credits.ts";
+import type { AgentTodos, ModelCredits } from "./agent.ts";
 
 export const MAX_CRITIC_RETRIES = 2;
 
@@ -20,6 +21,8 @@ export interface CriticInput {
   todos?: AgentTodos | null;
   steps: CriticStep[];
   answer: string;
+  // Billing identity for the critic call (1¢). Absent for tests and unbilled paths.
+  credits?: ModelCredits;
 }
 
 export interface CriticVerdict {
@@ -67,6 +70,11 @@ export async function critiqueRun(input: CriticInput): Promise<CriticVerdict | n
       }),
       CRITIC_SYSTEM,
     );
+    // Every critic response is billed (1¢) like any other model call; out of credits just means no review.
+    if (input.credits) {
+      const debit = await debitCredits(input.credits.userId, input.credits.plan, 1, "model_critic").catch(() => null);
+      if (debit && !debit.ok) return null;
+    }
     return parseCriticVerdict(raw);
   } catch (error) {
     console.warn("[critic] review failed; allowing run to finish:", error);

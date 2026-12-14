@@ -5,12 +5,14 @@ import { bridgeEnsurePrefix } from "./run-bridge.ts";
 import {
   describeCall,
   integer,
+  isReadOnlyComposioSlug,
   optionalString,
   requiredString,
   requiresApproval,
   taintsRun,
   validateDiscordArguments,
 } from "./tool-rules.ts";
+import { debitCredits } from "./credits.ts";
 import { assertPublicTarget, headersForRedirect, safeRequest } from "./safe-http.ts";
 import { readResponseText } from "./net.ts";
 
@@ -153,6 +155,29 @@ export function agentToolGuide(opts?: {
 }
 
 const clip = (value: string, limit = MAX_TOOL_OUTPUT) => value.slice(0, limit).trim();
+
+// Compute credits: paid tools debit the run owner's ledger before doing their billed work. Returns null when the
+// charge went through (or there is nobody to bill), or a ready-made refusal result when the balance is used up —
+// the run continues in-band, exactly like any other tool failure. A database error fails open: a blip must not
+// stop a task, matching how the old daily caps behaved.
+async function chargeCredits(
+  ctx: AgentToolContext | undefined,
+  cents: number,
+  reason: string,
+): Promise<AgentToolResult | null> {
+  if (!ctx?.userId) return null;
+  let debit;
+  try {
+    debit = await debitCredits(ctx.userId, ctx.plan ?? "free", cents, reason, ctx.runId);
+  } catch {
+    return null;
+  }
+  if (debit.ok) return null;
+  return {
+    ok: false,
+    output: `Out of compute credits (${debit.detail ?? "weekly and monthly allowance used up"}). They refill on the weekly and monthly cycle — continue without this step or tell the user.`,
+  };
+}
 
 export function parseAgentToolCall(input: unknown): AgentToolCall | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
@@ -456,11 +481,14 @@ async function parallelTaskResearch(objective: string): Promise<string | null> {
   }
 }
 
-async function runResearchTool(call: AgentToolCall): Promise<AgentToolResult> {
+async function runResearchTool(call: AgentToolCall, ctx?: AgentToolContext): Promise<AgentToolResult> {
   const objective = requiredString(call.arguments, "objective", 1000);
   if (!process.env.PARALLEL_API_KEY) {
     return { ok: false, output: "Deep research is not configured on this server (PARALLEL_API_KEY)." };
   }
+  // Flat price per call, taken before the (minutes-long, billed) Parallel task is started.
+  const blocked = await chargeCredits(ctx, 50, "sandbox_research");
+  if (blocked) return blocked;
   const output = await parallelTaskResearch(objective);
   if (output === null) return { ok: false, output: "Research is not configured on this server (PARALLEL_API_KEY / PARALLEL_TASK_PROCESSOR)." };
   return { ok: !output.startsWith("Research failed") && !output.startsWith("Research task"), output };
@@ -475,10 +503,13 @@ function paidSearchFor(plan?: string): "exa" | "parallel" | null {
   return parallel ? "parallel" : exa ? "exa" : null;
 }
 
-async function runWebSearch(call: AgentToolCall, plan?: string): Promise<AgentToolResult> {
+async function runWebSearch(call: AgentToolCall, ctx?: AgentToolContext): Promise<AgentToolResult> {
   const query = requiredString(call.arguments, "query", 300);
-  const paid = paidSearchFor(plan);
+  const paid = paidSearchFor(ctx?.plan);
   if (paid) {
+    // The provider is billed per query, so the credit is taken before the call: Exa costs more than Parallel.
+    const blocked = await chargeCredits(ctx, paid === "exa" ? 5 : 3, paid === "exa" ? "web_search_exa" : "web_search_parallel");
+    if (blocked) return blocked;
     const results = paid === "exa" ? await exaSearch(query) : await parallelSearch(query);
     if (results) return { ok: true, output: clip(JSON.stringify(results, null, 2)) };
     return { ok: false, output: `Web search failed (${paid} returned no results)` };
@@ -490,6 +521,10 @@ async function runWebSearch(call: AgentToolCall, plan?: string): Promise<AgentTo
 // (closeBrowserTab), when the gate reclaims an idle slot, or when they expire
 // on Steel's side.
 const steelSessions = new Map<string, string>();
+// Who to bill and when the session started, so releasing it can debit the per-minute price. Steel bills per
+// started minute; if the session dies on Steel's side before we release it, the charge still runs until the
+// release path notices — a slight over-estimate, never an under-charge.
+const steelSessionMeta = new Map<string, { userId: string; plan: string; startedAt: number }>();
 
 // Browser sessions bill per minute, so concurrent sessions are capped like
 // sandboxes: a run holds a slot while its session lives, gives it up after an
@@ -505,9 +540,19 @@ const steelGate = new DbSandboxGate({
   evict: (runId) => releaseSteelSession(runId),
 });
 
+// Debits the session's elapsed minutes (10¢ each, rounded up) exactly once — the meta entry is the guard.
+function chargeSteelSession(runId: string) {
+  const meta = steelSessionMeta.get(runId);
+  if (!meta) return;
+  steelSessionMeta.delete(runId);
+  const minutes = Math.max(1, Math.ceil((Date.now() - meta.startedAt) / 60_000));
+  void debitCredits(meta.userId, meta.plan, minutes * 10, "sandbox_browse", runId).catch(() => {});
+}
+
 function releaseSteelSession(runId: string) {
   const sessionId = steelSessions.get(runId);
   steelSessions.delete(runId);
+  chargeSteelSession(runId);
   if (sessionId && process.env.STEEL_API_KEY) {
     steelClient()
       .sessions.release(sessionId)
@@ -521,7 +566,7 @@ function steelClient() {
   return new Steel({ steelAPIKey: key });
 }
 
-async function ensureSteelSession(runId: string): Promise<string> {
+async function ensureSteelSession(runId: string, userId?: string, plan?: string): Promise<string> {
   const existing = steelSessions.get(runId);
   if (existing) return existing;
   const session = await steelClient().sessions.create({
@@ -532,6 +577,7 @@ async function ensureSteelSession(runId: string): Promise<string> {
     inactivityTimeout: 5 * 60 * 1000,
   });
   steelSessions.set(runId, session.id);
+  steelSessionMeta.set(runId, { userId: userId ?? "", plan: plan ?? "free", startedAt: Date.now() });
   return session.id;
 }
 
@@ -582,7 +628,7 @@ async function runCommandBatch(
   return res.results ?? [];
 }
 
-async function runBrowserTool(call: AgentToolCall, runId?: string, userId?: string): Promise<AgentToolResult> {
+async function runBrowserTool(call: AgentToolCall, runId?: string, userId?: string, plan?: string): Promise<AgentToolResult> {
   const rawUrl = requiredString(call.arguments, "url", 2000);
   let url: URL;
   try {
@@ -609,7 +655,7 @@ async function runBrowserTool(call: AgentToolCall, runId?: string, userId?: stri
     const client = steelClient();
     let sessionId: string;
     try {
-      sessionId = await ensureSteelSession(runId);
+      sessionId = await ensureSteelSession(runId, userId, plan);
     } catch (error) {
       steelGate.release(runId);
       return { ok: false, output: clip(`Browser session failed: ${String((error as Error)?.message ?? error)}`, 2000) };
@@ -621,9 +667,10 @@ async function runBrowserTool(call: AgentToolCall, runId?: string, userId?: stri
       nav = await runCommandBatch(client, sessionId, [{ command: "navigate", url: url.toString() }]);
       touch();
     } catch (error) {
-      // Session may have expired mid-run: drop it and retry once fresh.
+      // Session may have expired mid-run: drop it (billing it for the minutes it lived) and retry once fresh.
       steelSessions.delete(runId);
-      sessionId = await ensureSteelSession(runId);
+      chargeSteelSession(runId);
+      sessionId = await ensureSteelSession(runId, userId, plan);
       nav = await runCommandBatch(client, sessionId, [{ command: "navigate", url: url.toString() }]);
       touch();
     }
@@ -708,6 +755,7 @@ async function runBrowserTool(call: AgentToolCall, runId?: string, userId?: stri
     // The session is gone, so the slot it held must be freed too or the next runs wait for the idle timer.
     steelGate.release(runId);
     steelSessions.delete(runId);
+    chargeSteelSession(runId);
     return { ok: false, output: clip(`Browser failed: ${String((error as Error)?.message ?? error)}`, 2000) };
   } finally {
     steelGate.endActivity(runId);
@@ -720,7 +768,7 @@ const MAX_UPSTREAM_BODY = 512 * 1024; // same cap for Discord and search respons
 
 const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 
-async function runHttpTool(call: AgentToolCall): Promise<AgentToolResult> {
+async function runHttpTool(call: AgentToolCall, ctx?: AgentToolContext): Promise<AgentToolResult> {
   const rawUrl = requiredString(call.arguments, "url", 2000);
   let url: URL;
   try {
@@ -769,6 +817,11 @@ async function runHttpTool(call: AgentToolCall): Promise<AgentToolResult> {
       headers["content-type"] = "application/json";
     }
   }
+
+  // Every call is a billed request, so the credit is taken once the arguments are known-good but before the
+  // first fetch — a refused call never reaches the network.
+  const blocked = await chargeCredits(ctx, 1, "http_request");
+  if (blocked) return blocked;
 
   try {
     // Redirects are followed by hand so every hop is checked again, and the connection itself refuses private
@@ -920,12 +973,12 @@ async function runArtifactTool(call: AgentToolCall, ctx?: AgentToolContext): Pro
 
 export async function executeAgentTool(call: AgentToolCall, ctx?: AgentToolContext): Promise<AgentToolResult> {
   try {
-    if (call.tool === "sandbox_web_search") return await runWebSearch(call, ctx?.plan);
-    if (call.tool === "sandbox_research") return await runResearchTool(call);
-    if (call.tool === "sandbox_browse") return await runBrowserTool(call, ctx?.runId, ctx?.userId);
+    if (call.tool === "sandbox_web_search") return await runWebSearch(call, ctx);
+    if (call.tool === "sandbox_research") return await runResearchTool(call, ctx);
+    if (call.tool === "sandbox_browse") return await runBrowserTool(call, ctx?.runId, ctx?.userId, ctx?.plan);
     if (call.tool === "sandbox_exec") return await runExecTool(call, ctx);
     if (call.tool === "artifact") return await runArtifactTool(call, ctx);
-    if (call.tool === "http_request") return await runHttpTool(call);
+    if (call.tool === "http_request") return await runHttpTool(call, ctx);
     if (call.tool === "composio_search_tools" || call.tool === "composio_execute") {
       // Loaded on demand so a deployment (or a test) without Composio never pulls the SDK in.
       const composio = await import("./composio.ts");
@@ -933,6 +986,12 @@ export async function executeAgentTool(call: AgentToolCall, ctx?: AgentToolConte
       // The plan decides which connected apps this person may use (full catalog on Trial, a fixed
       // list on Free); composio.ts enforces it again on every call.
       const actor = ctx.plan === "operator" ? "trial" : (ctx.plan ?? "free");
+      // Composio bills per execution: writes cost 1¢, read-only slugs stay free. The charge goes first so an
+      // empty balance refuses the write instead of performing it.
+      if (call.tool === "composio_execute" && !isReadOnlyComposioSlug(call.arguments?.tool_slug)) {
+        const blocked = await chargeCredits(ctx, 1, "composio_write");
+        if (blocked) return blocked;
+      }
       return call.tool === "composio_search_tools"
         ? await composio.searchTools(ctx.userId, call.arguments, actor)
         : await composio.executeTool(ctx.userId, call.arguments, actor);

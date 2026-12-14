@@ -206,6 +206,24 @@ const DDL = [
       PRIMARY KEY (gate, user_id)
     )
   `,
+  // Compute credits: every paid tool/model call writes one negative 'debit' row here. Grants are NOT rows —
+  // they are computed constants per plan per cycle (see credits.ts), anchored per user in credit_anchor.
+  `    CREATE TABLE IF NOT EXISTS credit_ledger (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      user_id text NOT NULL,
+      delta_cents integer NOT NULL,
+      kind text NOT NULL,
+      reason text NOT NULL,
+      run_id text,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )
+  `,
+  `CREATE INDEX IF NOT EXISTS credit_ledger_user_time ON credit_ledger (user_id, created_at)`,
+  `    CREATE TABLE IF NOT EXISTS credit_anchor (
+      user_id text PRIMARY KEY,
+      anchored_at timestamptz NOT NULL DEFAULT now()
+    )
+  `,
 ]
 
 export async function initDb() {
@@ -633,6 +651,7 @@ export interface PersonalExport {
   discord: Record<string, unknown> | null
   schedules: Record<string, unknown>[]
   runs: Record<string, unknown>[]
+  credits: Record<string, unknown>[]
 }
 
 // Everything stored about one person that they could reasonably ask for. Run state (the raw model conversation) is
@@ -653,7 +672,11 @@ export async function exportPersonalData(userId: string): Promise<PersonalExport
     SELECT id, kind, status, prompt, plan, result, created_at, updated_at
     FROM runs WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 1000
   `)
-  return { account: account[0] ?? null, discord: discord[0] ?? null, schedules, runs: runRows }
+  const credits = await select(sql`
+    SELECT delta_cents, kind, reason, run_id, created_at FROM credit_ledger
+    WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 1000
+  `)
+  return { account: account[0] ?? null, discord: discord[0] ?? null, schedules, runs: runRows, credits }
 }
 
 // Removes the account and everything keyed to it, in one transaction. Sessions and linked login accounts go with
@@ -664,6 +687,8 @@ export async function deleteAccountData(userId: string, email: string): Promise<
     await tx.exec(sql`DELETE FROM discord_connections WHERE user_id = ${userId}`)
     await tx.exec(sql`DELETE FROM schedules WHERE user_id = ${userId}`)
     await tx.exec(sql`DELETE FROM sandbox_usage WHERE user_id = ${userId}`)
+    await tx.exec(sql`DELETE FROM credit_ledger WHERE user_id = ${userId}`)
+    await tx.exec(sql`DELETE FROM credit_anchor WHERE user_id = ${userId}`)
     await tx.exec(sql`DELETE FROM run_uploads WHERE user_id = ${userId}`)
     // Email-verification and password-reset tokens: keyed by the address or carrying the user id.
     await tx.exec(sql`DELETE FROM verification WHERE identifier = ${email} OR value = ${userId}`)
