@@ -44,6 +44,7 @@ export function VerifyPage(handle: Handle<VerifyPageProps>) {
             {email ? `We sent a verification link to ${email}. Click it to unlock your Console.` : "We sent you a verification link. Click it to unlock your Console."}
           </p>
           {sent ? <p class="auth-ok">{"Verification email sent — check your inbox."}</p> : null}
+          <p class="auth-alt">{"Can't find it? Check your spam or junk folder — the link is from Controller."}</p>
           <VerificationPoll />
           {error ? <p class="auth-err">{error}</p> : null}
           <form method="post" action="/verify">

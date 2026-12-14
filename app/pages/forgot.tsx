@@ -42,6 +42,7 @@ export function ForgotPage(handle: Handle<ForgotPageProps>) {
           {sent ? (
             <>
               <p class="auth-ok">{"If that email has an account, a reset link is on its way. Check your inbox."}</p>
+              <p class="auth-alt">{"Can't find it? Check your spam or junk folder."}</p>
               <p class="auth-alt">
                 <a href="/login">{"Back to sign in"}</a>
               </p>
