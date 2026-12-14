@@ -357,6 +357,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   let renameValue = ""
   let popup: Popup = ""
   // Artifact preview: created files open in a viewer (they are text, up to 1 MB) with a download button.
+  const ART_PREVIEW_CAP = 200_000
   let artPreview: { name: string; href: string; text: string; loading: boolean } | null = null
   let sideCollapsed = false
   let sideOpenMobile = false
@@ -364,7 +365,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   let sessionsExpanded = false
   let userName = boot?.name ?? ""
   let ideaSeed = 0
-  let artFilter: "all" | "created" | "uploaded" | "shared" = "all"
+
   let artLayout: "grid" | "list" = "grid"
   let artSearch = ""
   let artNewest = true
@@ -2547,18 +2548,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
         from: item.prompt,
       })),
     )
-    const uploaded = attachments.map((file) => ({
-      kind: "uploaded" as const,
-      id: file.id,
-      name: file.name,
-      size: file.size,
-      ts: Date.now(),
-      href: "",
-      from: "Attached to your next task",
-    }))
     const query = artSearch.trim().toLowerCase()
-    return [...created, ...uploaded]
-      .filter((a) => artFilter === "all" || a.kind === artFilter)
+    return created
       .filter((a) => !query || a.name.toLowerCase().includes(query))
       .sort((a, b) => (artNewest ? b.ts - a.ts : a.ts - b.ts))
   }
@@ -2584,12 +2575,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
 
   const artifactsView = () => {
     const list = artifactList()
-    const filters: [typeof artFilter, string][] = [
-      ["all", "All"],
-      ["created", "Created by you"],
-      ["uploaded", "Uploaded by you"],
-      ["shared", "Shared with you"],
-    ]
     return (
       <div class="cx-page">
         <h1 class="cx-page-h">Artifacts</h1>
@@ -2599,11 +2584,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
           <input type="search" placeholder="Search artifacts" aria-label="Search artifacts" value={artSearch} mix={on("input", (event) => { artSearch = event.currentTarget.value; refresh() })} />
         </div>
         <div class="cx-tools-bar">
-          {filters.map(([id, label]) => (
-            <button key={id} class="cx-fchip" type="button" aria-selected={artFilter === id ? "true" : "false"} mix={on("click", () => { artFilter = id; refresh() })}>
-              {label}
-            </button>
-          ))}
           <span class="grow" />
           <button class="cx-iconpill" type="button" aria-label={artNewest ? "Sorted newest first. Switch to oldest first." : "Sorted oldest first. Switch to newest first."} title={artNewest ? "Newest first" : "Oldest first"} mix={on("click", () => { artNewest = !artNewest; refresh() })}>
             {ic(ICON.filter)}
@@ -3084,7 +3064,11 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
                   <button class="cx-ib" type="button" aria-label="Close" mix={on("click", () => { artPreview = null; refresh() })}>{ic(ICON.x)}</button>
                 </span>
               </header>
-              {artPreview.loading ? <p class="cx-artview-loading">Loading…</p> : <pre>{artPreview.text}</pre>}
+              {artPreview.loading ? <p class="cx-artview-loading">Loading…</p> : (
+                <pre>{artPreview.text.length > ART_PREVIEW_CAP
+                  ? artPreview.text.slice(0, ART_PREVIEW_CAP) + `\n\n… preview truncated — use Download for the full file (${artPreview.text.length.toLocaleString()} characters)`
+                  : artPreview.text}</pre>
+              )}
             </div>
           </div>
         ) : null}
