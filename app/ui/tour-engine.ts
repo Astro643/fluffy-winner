@@ -16,7 +16,7 @@ interface Saved {
   wrong: string[] // "question:answer" picks that were wrong
 }
 
-const FINISHED_PRACTICE = new Set(["approved", "rejected", "cancelled"])
+const FINISHED_PRACTICE = new Set(["finished", "stopped"])
 
 export function startTour(): () => void {
   let state: Saved | null = null
@@ -33,12 +33,12 @@ export function startTour(): () => void {
     const wanted = `controller-tour:${guide.dataset.tourUser ?? ""}`
     if (state && wanted === key) return state
     key = wanted
-    state = { step: "", practice: "plan", picks: [], wrong: [] }
+    state = { step: "", practice: "idle", picks: [], wrong: [] }
     try {
       const saved = JSON.parse(sessionStorage.getItem(key) ?? "{}") as Partial<Saved>
       Object.assign(state, saved)
       if (typeof state.step !== "string") state.step = ""
-      if (typeof state.practice !== "string") state.practice = "plan"
+      if (typeof state.practice !== "string" || state.practice === "plan") state.practice = "idle"
       if (!Array.isArray(state.picks)) state.picks = []
       if (!Array.isArray(state.wrong)) state.wrong = []
     } catch {

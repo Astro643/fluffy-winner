@@ -94,41 +94,41 @@ export function WelcomePage(handle: Handle<WelcomePageProps>) {
               data-tour-step="practice"
               data-tour-task="practice"
               data-tour-title="Try a practice run"
-              data-tour-text="Press Run on the sample request and watch the steps tick off. Real runs start straight away and you can stop one at any time. This is pretend: nothing touches your server."
+              data-tour-text="Press Send on the sample request — real runs start straight away, with no review step. Watch the steps tick off, and press Stop at any time. This is pretend: nothing touches your server."
             >
             <div class="wl-practice">
               <p class="wl-tag">{"Practice · nothing is run"}</p>
-              <p class="wl-bubble">{"Delete the channel old-news"}</p>
-              <div class="wl-panel" data-practice-panel="plan">
-                <p class="wl-panel-title">{"Plan"}</p>
-                <p><code>{"1. delete channel #old-news"}</code></p>
+              <div class="wl-panel" data-practice-panel="idle">
+                <p class="wl-panel-title">{"Console"}</p>
+                <p class="wl-bubble">{"Delete the channel old-news"}</p>
                 <div class="wl-actions">
-                  <button type="button" class="btn btn-sm btn-primary" data-practice-act="approval">{"Run"}</button>
-                  <button type="button" class="btn btn-sm" data-practice-act="cancelled">{"Cancel"}</button>
+                  <button type="button" class="btn btn-sm btn-primary" data-practice-act="send">{"Send"}</button>
                 </div>
               </div>
-              <div class="wl-panel wl-panel-ask" data-practice-panel="approval">
+              <div class="wl-panel wl-panel-ask" data-practice-panel="running">
                 <p class="wl-panel-title">{"Working…"}</p>
-                <p>{"Runs do not pause to ask. Deleting a channel is hard to undo, so stop it now if that is not what you meant."}</p>
-                <p><code>{"delete channel #old-news"}</code></p>
+                <p><code>{"1. find channel #old-news"}</code></p>
+                <p><code>{"2. delete channel #old-news"}</code></p>
+                <p>{"Deleting a channel is hard to undo, so stop it now if that is not what you meant."}</p>
                 <div class="wl-actions">
-                  <button type="button" class="btn btn-sm btn-primary" data-practice-act="approved">{"Let it finish"}</button>
-                  <button type="button" class="btn btn-sm" data-practice-act="rejected">{"Stop"}</button>
+                  <button type="button" class="btn btn-sm" data-practice-act="stop">{"Stop"}</button>
+                  <button type="button" class="btn btn-sm btn-primary" data-practice-act="finished">{"Let it finish"}</button>
                 </div>
               </div>
-              {[
-                { id: "approved", title: "Finished", text: "The step ran. In a real server the channel would now be gone, and Controller would sum up what it did." },
-                { id: "rejected", title: "Stopped", text: "You stopped the run before the step finished, so the channel was not deleted. Steps that already ran are never undone." },
-                { id: "cancelled", title: "Cancelled", text: "You cancelled before it started, so nothing ran at all." },
-              ].map((end) => (
-                <div key={end.id} class="wl-panel" data-practice-panel={end.id}>
-                  <p class="wl-panel-title">{end.title}</p>
-                  <p>{end.text}</p>
-                  <div class="wl-actions">
-                    <button type="button" class="btn btn-sm" data-practice-act="plan">{"Try again"}</button>
-                  </div>
+              <div class="wl-panel" data-practice-panel="finished">
+                <p class="wl-panel-title">{"Finished"}</p>
+                <p>{"The steps ran. In a real run the channel would now be gone, and Controller would sum up what it did."}</p>
+                <div class="wl-actions">
+                  <button type="button" class="btn btn-sm" data-practice-act="idle">{"Try again"}</button>
                 </div>
-              ))}
+              </div>
+              <div class="wl-panel" data-practice-panel="stopped">
+                <p class="wl-panel-title">{"Stopped"}</p>
+                <p>{"You stopped the run, so the channel was not deleted. Steps that already ran are never undone."}</p>
+                <div class="wl-actions">
+                  <button type="button" class="btn btn-sm" data-practice-act="idle">{"Try again"}</button>
+                </div>
+              </div>
             </div>
             </section>
 
@@ -230,12 +230,13 @@ export function WelcomePage(handle: Handle<WelcomePageProps>) {
               data-tour-step="finish"
               data-tour-final=""
               data-tour-title="You're ready"
-              data-tour-text="Open the Console and describe what you want done."
+              data-tour-text="Open the Console and describe what you want done — Search answers and starts work, and Computer (the switch under the message box) runs tasks on a sandboxed machine, metered in compute credits."
             >
               <span class="ob-done" aria-hidden="true">{"✓"}</span>
               <p class="ob-lead">{"Try this first"}</p>
               <p class="ob-sample">{"List the channels in my server"}</p>
               <p>{"It only reads, so nothing in your server changes."}</p>
+              <p class="ob-sample">{"Or switch to Computer and ask it to write a small script."}</p>
               <input type="hidden" name="done" value="1" />
               <button class="btn btn-primary" type="submit" name="action" value="finish">
                 {p.onboarded ? "Back to the Console" : "Open the Console"}
