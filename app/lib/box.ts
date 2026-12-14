@@ -69,6 +69,19 @@ interface BoxOptions {
 
 const clip = (s: string, max = 6000) => (s.length > max ? s.slice(0, max) + "…" : s)
 
+// True when the failure is the sandbox provider itself — capacity, its spend cap, or transport — rather than the
+// person's credits or their command. Those get a distinct message so the model never tells the user their balance
+// is the problem when it is not.
+function boxInfraError(error: unknown): boolean {
+  const msg = String((error as Error)?.message ?? error)
+  return /RESOURCE_EXHAUSTED|spend limit|UNAVAILABLE|DEADLINE_EXCEEDED|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|fetch failed|network error/i.test(msg)
+}
+
+const BOX_UNAVAILABLE =
+  "The sandbox computer is temporarily unavailable — the compute provider refused the request or could not be reached " +
+  "(a capacity or spend limit on our side, NOT the person's compute credits; their balance is fine). " +
+  "Tell the user the computer is temporarily unavailable and to try again later, and continue the task without the shell if you can."
+
 // One persistent sandbox per run, used by the sandbox_exec tool. Modal creates sandboxes in ~0.1s, so the sandbox
 // name (also stored in Postgres) plus a fromName lookup covers both re-attaching after a restart and re-attaching
 // after Modal's idle timeout reaped the box. The box holds no secrets. The network allowlist is fixed when the box
@@ -100,7 +113,7 @@ async function runBoxCommand(box: RunBox, command: string, timeoutMs = STEP_TIME
     const out = await modalExec(box.sandbox, command, timeoutMs)
     return { ok: out.ok, output: clip(out.output || (out.ok ? "" : "Command failed.")) }
   } catch (error) {
-    return { ok: false, output: clip(String((error as Error)?.message ?? error), 2000) }
+    return { ok: false, output: boxInfraError(error) ? BOX_UNAVAILABLE : clip(String((error as Error)?.message ?? error), 2000) }
   }
 }
 
@@ -142,6 +155,9 @@ export async function execInRunBox(
     return box.reset
       ? { ...result, output: `[A fresh sandbox was started because the previous one was reclaimed; files from earlier commands are gone.]\n${result.output}` }
       : result
+  } catch (error) {
+    if (boxInfraError(error)) return { ok: false, output: BOX_UNAVAILABLE }
+    throw error
   } finally {
     if (plan !== "operator") {
       const seconds = Math.max(1, Math.ceil((Date.now() - started) / 1000))
