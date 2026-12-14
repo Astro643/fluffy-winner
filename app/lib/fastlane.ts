@@ -579,6 +579,12 @@ const ITEM_END =
 // topics — one hit means the prompt is a mixed job and belongs to the model.
 const ITEM_ACTION =
   /\b(?:post|send|publish|create|delete|remove|ban|kick|message|dm|channel|role|server|discord|invite|summari[sz]e|compar\w*|give|tell|report|analy[sz]e|explain|write|draft|describe)\b/i;
+// Fragments that are clauses of the request, not search topics: participles ("providing its
+// official website"), conditionals and instruction tails ("…without contacting anyone").
+// Rejecting is always safe — the prompt just falls through to the model.
+const ITEM_CLAUSE_START =
+  /^(?:and|or|but|if|whether|without|with|to|for|from|by|at|in|on|of|as|is|are|was|were|be|been|being|do|does|did|have|has|had|providing|provided|noting|noted|checking|checked|confirming|ensuring|including|using|making|getting|giving|taking|keeping|listing|stating|mentioning|specifying|detailing|explaining|describing|reporting|showing|finding|looking)\b/i;
+const ITEM_CONDITIONAL = /\b(?:whether|without)\b/i;
 const MAX_SEARCH_TOPICS = 6;
 
 function cleanSearchItem(raw: string): string | null {
@@ -588,6 +594,7 @@ function cleanSearchItem(raw: string): string | null {
     .trim();
   if (item.length < 3 || item.length > 300) return null;
   if (SEARCH_VERB.test(item) || SEARCH_EMPTY.test(item) || ITEM_ACTION.test(item)) return null;
+  if (ITEM_CLAUSE_START.test(item) || ITEM_CONDITIONAL.test(item)) return null;
   return item;
 }
 
