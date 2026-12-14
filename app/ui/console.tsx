@@ -3042,6 +3042,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
             {popup === "usage" ? (
               <div class="cx-pop top-right" data-pop="" role="dialog" aria-label="Usage">
                 <h4>Compute credits</h4>
+                <p class="cx-pop-note">Every action counts against both caps — you can spend at most the weekly amount in a week and the monthly amount in a month.</p>
                 {credits ? (
                   <>
                     <div class="cx-pop-row"><span>This week</span><b>{centsMoney(credits.weekCents)} left</b></div>

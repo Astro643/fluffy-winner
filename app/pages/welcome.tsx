@@ -102,7 +102,7 @@ export function WelcomePage(handle: Handle<WelcomePageProps>) {
                 <p class="wl-panel-title">{"Console"}</p>
                 <p class="wl-bubble">{"Delete the channel old-news"}</p>
                 <div class="wl-actions">
-                  <button type="button" class="btn btn-sm btn-primary" data-practice-act="send">{"Send"}</button>
+                  <button type="button" class="btn btn-sm btn-primary" data-practice-act="running">{"Send"}</button>
                 </div>
               </div>
               <div class="wl-panel wl-panel-ask" data-practice-panel="running">

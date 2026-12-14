@@ -615,3 +615,4 @@ a.cx-btn-dark,a.cx-btn-line{text-decoration:none}
 .cx-artview pre{margin:0;padding:18px;overflow:auto;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--cx-ink);white-space:pre-wrap;word-break:break-word;flex:1}
 .cx-artview-loading{padding:40px;text-align:center;color:var(--cx-muted)}
 button.cx-art{width:100%;font:inherit;text-align:left;cursor:pointer;color:inherit}
+.cx-pop-note{margin:2px 10px 8px !important;font-size:12.5px !important;line-height:1.45}

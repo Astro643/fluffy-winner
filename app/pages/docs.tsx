@@ -127,10 +127,11 @@ export function DocsPage() {
 
         <h2 id="credits">Compute credits</h2>
         <p>
-          Every plan includes a compute allowance denominated in dollars, refilled on two cycles at once: a weekly and a
-          monthly grant tied to your signup anniversary. Free refills $2.50 a week and $10 a month; Trial refills $12 a
-          week and $50 a month. Every priced action — a model call, a web search, a sandbox second, a browser minute —
-          debits both balances, and a run that would exceed what you have left is refused before it starts.
+          Every plan includes a compute allowance denominated in dollars, capped two ways at once: a monthly amount and
+          a smaller weekly amount, both tied to your signup anniversary. Trial allows up to $50 a month (max $12 a
+          week); Free up to $10 a month (max $2.50 a week). Every priced action — a model call, a web search, a sandbox
+          second, a browser minute — counts against both caps, and a run that would exceed what you have left is refused
+          before it starts.
         </p>
         <p>
           The Usage panel in the Console (next to the menu) shows both balances and a ledger of recent debits, and the
