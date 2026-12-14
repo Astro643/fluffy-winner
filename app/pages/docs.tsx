@@ -58,14 +58,15 @@ export function DocsPage() {
         <h2 id="console">The Console</h2>
         <p>
           The Console opens over any page. The sidebar holds Automations, Artifacts, Connectors and your recent
-          Sessions; the main area is a conversation.
+          Sessions; the main area is a conversation. Signed-in conversations are saved to your account under Sessions for
+          30 days after their last message, so you can reopen them on another device.
         </p>
         <ul>
           <li>
             <b>Search.</b> A conversation that can also act. Ask a question and you get an answer; ask for work and a
             run starts right under the reply. While a run works you see its live steps, and when it finishes the
             answer arrives right in the conversation. You can switch tools off for a task, and press Stop at any
-            time. Search keeps its history in your browser.
+            time. Signed-out history stays in your browser; signed-in conversations are saved to your account.
           </li>
           <li>
             <b>Automations.</b> Tasks that run on a daily or weekly schedule. See Scheduled runs below.
@@ -78,7 +79,7 @@ export function DocsPage() {
             <b>Connectors.</b> A searchable catalogue of apps you can connect, with the popular ones first.
           </li>
           <li>
-            <b>Sessions.</b> Every run is saved as its own session in the sidebar. Search them, reopen one, rename it or
+            <b>Sessions.</b> Saved conversations and every run are listed in the sidebar. Search them, reopen one, rename it or
             delete it.
           </li>
         </ul>

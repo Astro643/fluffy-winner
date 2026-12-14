@@ -1,6 +1,6 @@
 # Controller — unified Remix app
 
-Single Remix 3.3.0 app: marketing site + Console (Search, Teammates, Automations, Artifacts, Connectors, Sessions) + agent backend
+Single Remix 3.3.0 app: marketing site + Console (Search, Computer, Automations, Artifacts, Connectors, Sessions, Usage) + agent backend
 (native Remix Request/Response routes under `app/actions/`).
 
 ## Commands
@@ -199,24 +199,20 @@ not query the database because Prisma Postgres bills per query).
 - Discord tools get their guild from the run owner's connection (`guildForUser` in `runner.ts`), looked up before every
   Discord call. `DISCORD_GUILD_ID` is only the fallback for the operator bearer key.
 - Console (`app/ui/console.tsx`, full-page workspace, styles in `public/console.css` scoped under `.cx`):
-  - Two modes, `Mode = "chat" | "task"`: **Search** (`chat`) and **Teammates** (`task`). Each keeps its own
-    conversation (`console_chat_v1`, `console_mate_chat_v1` in `localStorage`; nothing is stored server-side).
+  - Two modes, `Mode = "search" | "computer"`: **Search** (conversations that can also start runs) and
+    **Computer** (conversational sandboxed compute tasks — code, files, web search; browser/research/subagents off).
+    The open conversation is saved server-side for signed-in people (`chat_sessions`, `/api/controller/chats`,
+    30-day purge) and mirrored in `localStorage` (`console_chat_v1` + `console_chat_id_v1`/`console_chat_owner_v1`).
   - Views besides home: **Automations** (scheduled runs, `/api/controller/schedules`), **Artifacts** (files runs created
     plus attached uploads; search/filter/sort), **Connectors** (`pluginsView`, backed by `/api/controller/connectors`,
-    popular ones first, request-a-connector when the plan allows). The sidebar also lists **Sessions** (one per run,
-    `/api/controller/sessions`, rename/delete) and, for Trial, the teammate.
-  - **Runs start immediately.** Search and Teammates both talk to `/api/controller/chat`; when it returns a `task`, the
-    Console calls `startGoal` → `/agent/preview` → `executePlan` with no plan card and no Run button. Search sends
-    `scope: "search"` (limited sandbox: artifact files only, no shell). The preview step still validates the plan,
-    handles schedules (`scheduled`) and returns a clarifying `question` for ambiguous requests.
-  - **Teammates are Trial-only** (`canTeam()` = plan is `trial`; Free has Search only). A person creates ONE teammate
-    (name + one of four icons), stored in `localStorage` as `console_teammate_v1:<userId>`. A teammate opens the
-    conversation itself (`proactive: true` chat call) and acts the way Search does.
-  - **How a teammate looks** (`mateThread` / `mateRun`): the name chip (`.cx-mate-chip`) at the top, the person's bubble,
-    then each reply as the teammate's small icon with the text below it (`.cx-mate-run`, no name/timestamp header), a
-    pulsing icon with "Thinking…" while a reply is pending, and for runs a status line (Thinking… / Working… / Finished /
-    Stopped / Stopped with a problem), a ticked step list (`.cx-steps`) and the final note and output files. Runs are
-    listed after the messages (`runsFrom("mate")`), not interleaved with the message that started them.
+    popular ones first, request-a-connector when the plan allows). The sidebar also lists **Sessions** — saved
+    conversations (`kind: "chat"`, opened via `openChatSession`) and runs (`/api/controller/sessions`,
+    rename/delete; deleting a chat also deletes the runs its messages reference).
+  - **Runs start immediately.** Search and Computer both post into the conversation and call `startGoal` →
+    `/agent/preview` → `executePlan` with no plan card and no Run button; the run is marked `from: "chat"` +
+    `chatId` so `announceFinished` delivers its answer back into that thread (`answerFor` dedupes). Search sends
+    `scope: "search"` (limited sandbox: artifact files only, no shell); Computer sends `off: ["browser","research","subagents"]`.
+    The preview step still validates the plan, handles schedules (`scheduled`) and returns a clarifying `question`.
   - Chat first tries `app/lib/replies.ts` — deterministic template replies for greetings, capabilities, plans, linking,
     status and out-of-scope requests (returns null on anything ambiguous, so the model path is unchanged for real work).
     Keyword rules only fire on question-shaped messages (`ask`) or short support statements (`say`), never on bare
@@ -249,8 +245,9 @@ not query the database because Prisma Postgres bills per query).
   three; add a typeface → update `privacy.tsx`.
 - Pages (`app/pages/*`) must describe the CURRENT product. When the Console, plans, tools, limits or safety behaviour
   change, update `docs.tsx`, `about.tsx`, `home.tsx`, `plan.tsx`, `announcements.tsx`, `privacy.tsx`, `terms.tsx`,
-  `welcome.tsx`, `lib/knowledge.ts` and this file in the same change. Console names today: Search, Teammates,
-  Automations, Artifacts, Connectors, Sessions (older pages said Ask / Cowork / Task / Chat — do not reintroduce them).
+  `welcome.tsx`, `lib/knowledge.ts` and this file in the same change. Console names today: Search, Computer,
+  Automations, Artifacts, Connectors, Sessions, Usage (older pages said Ask / Cowork / Task / Chat / Teammates —
+  do not reintroduce them).
 - Public pages and bot-facing text must not name or characterise AI model providers. Describe the agent's model
   generically ("the agent", "the model service that powers the agent"). Tools and infrastructure that handle user data
   (Composio, Modal, Steel, Exa, Parallel, Maileroo, Render, Prisma) stay named in the Privacy Policy because it has to

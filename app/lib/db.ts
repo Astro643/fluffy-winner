@@ -50,6 +50,18 @@ const DDL = [
     )
   `,
   `CREATE INDEX IF NOT EXISTS runs_user_status ON runs (user_id, status)`,
+  // Saved Console conversations, one row each. The id is chosen by the browser, so it is only unique per person.
+  `
+    CREATE TABLE IF NOT EXISTS chat_sessions (
+      user_id text NOT NULL,
+      id text NOT NULL,
+      title text,
+      messages jsonb NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, id)
+    )
+  `,
   // A name the person gave a session; the prompt is shown when there is none.
   `ALTER TABLE runs ADD COLUMN IF NOT EXISTS title text`,
   `    CREATE TABLE IF NOT EXISTS "user" (
@@ -304,6 +316,7 @@ export async function expireTrials() {
  */
 export async function purgeStale() {
   await db.exec(sql`DELETE FROM "session" WHERE "expiresAt" < now()`)
+  await db.exec(sql`DELETE FROM chat_sessions WHERE updated_at < now() - interval '30 days'`)
   await db.exec(sql`DELETE FROM "verification" WHERE "expiresAt" < now()`)
   await db.exec(sql`DELETE FROM signup_attempts WHERE created_at < now() - interval '24 hours'`)
   await db.exec(sql`DELETE FROM guest_chats WHERE window_start < now() - interval '24 hours'`)
@@ -471,8 +484,13 @@ export async function listRecentRunSessions(userId: string, limit = 50) {
     created_at: Date | string
   }>(sql`
     SELECT id, prompt, status, kind, title, created_at
-    FROM runs
+    FROM runs r
     WHERE user_id = ${userId}
+      -- Runs started inside a saved conversation are listed as part of that conversation.
+      AND NOT EXISTS (
+        SELECT 1 FROM chat_sessions c
+        WHERE c.user_id = r.user_id AND c.messages @> jsonb_build_array(jsonb_build_object('runId', r.id))
+      )
     ORDER BY created_at DESC
     LIMIT ${limit}
   `)
@@ -484,6 +502,50 @@ export async function listRecentRunSessions(userId: string, limit = 50) {
     title: row.title || undefined,
     ts: new Date(row.created_at).getTime(),
   }))
+}
+
+export async function listChatSessions(userId: string, limit = 50) {
+  const rows = await select<{ id: string; title: string | null; prompt: string | null; updated_at: Date | string }>(sql`
+    SELECT id, title, messages->0->>'text' AS prompt, updated_at
+    FROM chat_sessions
+    WHERE user_id = ${userId}
+    ORDER BY updated_at DESC
+    LIMIT ${limit}
+  `)
+  return rows.map((row) => ({
+    id: row.id,
+    prompt: (row.prompt ?? "").slice(0, 200) || "Conversation",
+    status: "completed",
+    kind: "chat",
+    title: row.title || undefined,
+    ts: new Date(row.updated_at).getTime(),
+  }))
+}
+
+export async function saveChatSession(userId: string, id: string, messages: unknown[]) {
+  const json = JSON.stringify(messages)
+  await db.exec(sql`
+    INSERT INTO chat_sessions (user_id, id, messages) VALUES (${userId}, ${id}, ${json}::jsonb)
+    ON CONFLICT (user_id, id) DO UPDATE SET messages = EXCLUDED.messages, updated_at = now()
+  `)
+}
+
+export async function getChatMessages(userId: string, id: string): Promise<unknown> {
+  const rows = await select<{ messages: unknown }>(sql`
+    SELECT messages FROM chat_sessions WHERE user_id = ${userId} AND id = ${id}
+  `)
+  return rows[0]?.messages ?? null
+}
+
+export async function renameChatSession(userId: string, id: string, title: string): Promise<boolean> {
+  const rows = await select<{ id: string }>(sql`
+    UPDATE chat_sessions SET title = ${title || null} WHERE user_id = ${userId} AND id = ${id} RETURNING id
+  `)
+  return rows.length > 0
+}
+
+export async function deleteChatSession(userId: string, id: string) {
+  await db.exec(sql`DELETE FROM chat_sessions WHERE user_id = ${userId} AND id = ${id}`)
 }
 
 // Gives a session a name (an empty title clears it). Only the owner's own run can be renamed.
@@ -638,6 +700,7 @@ export async function activeRunIdsFor(userId: string): Promise<string[]> {
 // Deletes the person's run history (prompts, plans, step logs and results). Runs that are still going are kept
 // unless the caller has already cancelled them. Returns how many rows went.
 export async function deleteFinishedRunsFor(userId: string): Promise<number> {
+  await db.exec(sql`DELETE FROM chat_sessions WHERE user_id = ${userId}`)
   const rows = await select<{ id: string }>(sql`
     DELETE FROM runs
     WHERE user_id = ${userId} AND status NOT IN ('processing', 'awaiting_approval')
@@ -650,6 +713,7 @@ export interface PersonalExport {
   account: Record<string, unknown> | null
   discord: Record<string, unknown> | null
   schedules: Record<string, unknown>[]
+  conversations: Record<string, unknown>[]
   runs: Record<string, unknown>[]
   credits: Record<string, unknown>[]
 }
@@ -668,6 +732,10 @@ export async function exportPersonalData(userId: string): Promise<PersonalExport
     SELECT id, prompt, kind, run_at, weekday, tz, next_run_at, last_run_at, created_at
     FROM schedules WHERE user_id = ${userId} ORDER BY created_at DESC
   `)
+  const conversations = await select(sql`
+    SELECT id, title, messages, created_at, updated_at FROM chat_sessions
+    WHERE user_id = ${userId} ORDER BY updated_at DESC LIMIT 1000
+  `)
   const runRows = await select(sql`
     SELECT id, kind, status, prompt, plan, result, created_at, updated_at
     FROM runs WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 1000
@@ -676,7 +744,7 @@ export async function exportPersonalData(userId: string): Promise<PersonalExport
     SELECT delta_cents, kind, reason, run_id, created_at FROM credit_ledger
     WHERE user_id = ${userId} ORDER BY created_at DESC LIMIT 1000
   `)
-  return { account: account[0] ?? null, discord: discord[0] ?? null, schedules, runs: runRows, credits }
+  return { account: account[0] ?? null, discord: discord[0] ?? null, schedules, conversations, runs: runRows, credits }
 }
 
 // Removes the account and everything keyed to it, in one transaction. Sessions and linked login accounts go with
@@ -684,6 +752,7 @@ export async function exportPersonalData(userId: string): Promise<PersonalExport
 export async function deleteAccountData(userId: string, email: string): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.exec(sql`DELETE FROM runs WHERE user_id = ${userId}`)
+    await tx.exec(sql`DELETE FROM chat_sessions WHERE user_id = ${userId}`)
     await tx.exec(sql`DELETE FROM discord_connections WHERE user_id = ${userId}`)
     await tx.exec(sql`DELETE FROM schedules WHERE user_id = ${userId}`)
     await tx.exec(sql`DELETE FROM sandbox_usage WHERE user_id = ${userId}`)

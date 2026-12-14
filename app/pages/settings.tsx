@@ -186,7 +186,7 @@ export function SettingsPage(handle: Handle<SettingsPageProps>) {
             <section class="wl-card" aria-labelledby="st-runs">
               <CardHead id="st-runs" title="Delete run history" index="05" />
               <p>
-                {`You have ${p.runCount} stored run${p.runCount === 1 ? "" : "s"}. Deleting removes your prompts, plans, step logs and results. A run that is still going is cancelled first. This can't be undone, and it doesn't change anything already done in Discord.`}
+                {`You have ${p.runCount} stored run${p.runCount === 1 ? "" : "s"}. Deleting removes your saved conversations, prompts, plans, step logs and results. A run that is still going is cancelled first. This can't be undone, and it doesn't change anything already done in Discord.`}
               </p>
               <form method="post" action="/settings/delete-runs" class="wl-inline">
                 <label class="wl-check">

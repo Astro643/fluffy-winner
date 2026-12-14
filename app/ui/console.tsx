@@ -22,13 +22,16 @@ const FINAL = new Set(["cancelled", "completed", "failed", "unknown", "stalled"]
 
 const STORE_KEY = "console_history_v2"
 const CHAT_KEY = "console_chat_v1"
+// Which saved session the chat on this device belongs to, and whose it is.
+const CHAT_ID_KEY = "console_chat_id_v1"
+const CHAT_OWNER_KEY = "console_chat_owner_v1"
 const CONSENT_KEY = "console_cookie_consent_v1"
 // How many Search messages a signed-out visitor gets. The server enforces it (lib/guest.ts); this only words the UI.
 const GUEST_FREE = 5
 const TOOLS_KEY = "console_tools_off_v1"
 // Removed with the Teammates feature; dropped from storage on load so nothing stale lingers.
 const LEGACY_KEYS = ["console_mode_v1", "console_mate_chat_v1", "console_teammate_v1"]
-const MAX_CHAT_ITEMS = 40
+const MAX_CHAT_ITEMS = 200
 const MAX_ITEMS = 50
 const POLL_MS = 1500
 const SLOW_POLL_MS = 10_000
@@ -55,6 +58,7 @@ interface RunOutput {
 }
 
 interface OpItem {
+  chatId?: string
   id: string
   prompt: string
   ts: number
@@ -125,6 +129,8 @@ interface ChatMsg {
   text: string
   started?: boolean
   ts?: number
+  runId?: string
+  answerFor?: string
 }
 
 interface DiscordStatus {
@@ -217,6 +223,7 @@ const ICON = {
   sidebar: ["M4 5h16v14H4z", "M9 5v14"],
   bolt: ["M13 3L5 13h6l-1 8 8-10h-6z"],
   shapes: ["M12 3l3.5 6h-7z", "M4 14h6v6H4z", "M17 14.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"],
+  laptop: ["M5 6a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v9H5z", "M2.5 18.5h19", "M10 8.5v2", "M14 8.5v2"],
   plug: ["M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0V8zM12 17v4"],
   monitor: ["M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M8 21h8", "M12 17v4", "M9.5 10.5h.01", "M14.5 10.5h.01"],
   down: ["M6 9l6 6 6-6"],
@@ -325,6 +332,12 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   let runSessions: RunSession[] = []
   let sessionsState: "idle" | "loading" | "ready" | "error" = "idle"
   let selectedSessionId = ""
+  // The saved session the open conversation belongs to ("" until its first message).
+  let chatId = ""
+  // True once the server has confirmed it holds this conversation.
+  let chatSynced = false
+  let chatSaves: Promise<unknown> = Promise.resolve()
+  let lastRunId = ""
   let drawerOpen = false
   let drawerSearch = ""
   let view: View = "home"
@@ -420,6 +433,101 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     // A guest who rejected cookies keeps nothing on this device.
     if (isGuest && consent !== "accepted") return
     store.save(CHAT_KEY, messages, MAX_CHAT_ITEMS)
+    rememberChat()
+  }
+  const rememberChat = () => {
+    try {
+      localStorage.setItem(CHAT_ID_KEY, JSON.stringify({ id: chatId, synced: chatSynced }))
+      if (userId) localStorage.setItem(CHAT_OWNER_KEY, userId)
+    } catch {}
+  }
+  const ensureChatId = () => {
+    if (!chatId && !isGuest) {
+      chatId = "chat_" + crypto.randomUUID()
+      chatSynced = false
+    }
+    return chatId
+  }
+  // Saves the conversation to the account. Saves are queued so an older one can never land after a newer one.
+  const syncChat = () => {
+    if (isGuest || !messages.length) return
+    const id = ensureChatId()
+    const snapshot = messages
+    saveChat()
+    const known = runSessions.find((session) => session.id === id)
+    runSessions = [
+      { id, prompt: snapshot[0]?.text.slice(0, 200) ?? "Conversation", title: known?.title, status: "completed", kind: "chat", ts: Date.now() },
+      ...runSessions.filter((session) => session.id !== id),
+    ]
+    chatSaves = chatSaves.then(async () => {
+      try {
+        const r = await api("/api/controller/chats/save", { method: "POST", body: { id, messages: snapshot }, signal: handle.signal })
+        if (!r.ok) return say(reason(r, "This session could not be saved to your account."), true)
+        if (chatId === id) {
+          chatSynced = true
+          rememberChat()
+        }
+      } catch {
+        if (!handle.signal.aborted) say("This session could not be saved to your account.", true)
+      }
+    })
+  }
+  // Shows a saved conversation. A run that started in it but has no answer yet is picked up again.
+  const showChat = (id: string, saved: ChatMsg[]) => {
+    chatId = id
+    chatSynced = true
+    messages = saved
+    let prompt = ""
+    for (const m of saved) {
+      if (m.role === "user") prompt = m.text
+      const runId = m.runId
+      if (!runId || saved.some((other) => other.answerFor === runId)) continue
+      if (items.some((item) => item.id === runId)) patch(runId, { told: false, from: "chat", chatId: id })
+      else items = [...items, { id: runId, prompt, ts: Date.now(), status: "processing", note: "", from: "chat" as const, chatId: id }].slice(-MAX_ITEMS)
+    }
+    saveChat()
+    save()
+  }
+  const fetchChat = (id: string) => api<{ messages?: ChatMsg[] }>("/api/controller/chats?id=" + encodeURIComponent(id), { signal: handle.signal })
+  // On opening the Console: drop another account's local chat, and pick up the latest saved copy of this one.
+  const restoreChat = async () => {
+    if (isGuest || !userId) return
+    let owner = ""
+    try {
+      owner = localStorage.getItem(CHAT_OWNER_KEY) ?? ""
+    } catch {}
+    if (owner && owner !== userId) {
+      chatId = ""
+      chatSynced = false
+      messages = []
+      items = []
+      save()
+    }
+    saveChat()
+    if (!chatId) {
+      if (messages.length) syncChat() // a chat from before sessions were saved
+      return
+    }
+    const id = chatId
+    try {
+      await chatSaves
+      const r = await fetchChat(id)
+      if (chatId !== id || chatBusy || busy) return
+      if (r.ok && r.data.messages && r.data.messages.length >= messages.length) showChat(id, r.data.messages)
+      else if (r.status === 404 && chatSynced) {
+        // Deleted elsewhere (or expired): do not bring it back from this device.
+        chatId = ""
+        chatSynced = false
+        messages = []
+        saveChat()
+      }
+    } catch {
+      // Keep the copy on this device; the next reply saves it.
+    }
+    if (!handle.signal.aborted) {
+      refresh()
+      void poll()
+    }
   }
   const patch = (id: string, change: Partial<OpItem>) => {
     items = items.map((item) => (item.id === id ? { ...item, ...change } : item))
@@ -431,9 +539,10 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     handle.queueTask(() => {
       if (listEl) listEl.scrollTop = listEl.scrollHeight
     })
-  const pushAssistant = (text: string, started = false) => {
-    messages = [...messages, { role: "assistant" as const, text, started, ts: Date.now() }].slice(-MAX_CHAT_ITEMS)
+  const pushAssistant = (text: string, started = false, runId?: string) => {
+    messages = [...messages, { role: "assistant" as const, text, started, ts: Date.now(), ...(runId ? { runId } : {}) }].slice(-MAX_CHAT_ITEMS)
     saveChat()
+    syncChat()
   }
 
   const loadConnectors = async (force = false) => {
@@ -648,6 +757,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     loadDiscord()
     loadSchedules()
     void loadRunSessions()
+    void restoreChat()
     void loadConnectors()
     void loadCredits()
     setTimeout(focusInput, 30)
@@ -720,6 +830,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     view = "home"
     // A new session is a fresh conversation.
     messages = []
+    chatId = ""
+    chatSynced = false
     saveChat()
     setDraft("")
     say("")
@@ -754,9 +866,11 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       const id = r.data.command_id
       if (!r.ok || !id) return reason(r, "Could not start that request.")
       const ts = Date.now()
-      items = [...items, { id, prompt, ts, status: r.data.status || "processing", note: "", from: origin === "task" ? undefined : ("chat" as const) }].slice(-MAX_ITEMS)
+      items = [...items, { id, prompt, ts, status: r.data.status || "processing", note: "", from: origin === "task" ? undefined : ("chat" as const), chatId: origin === "task" ? undefined : chatId }].slice(-MAX_ITEMS)
+      lastRunId = id
       if (origin === "task") selectedSessionId = id
-      runSessions = [
+      // A run started from a conversation is listed as that conversation, not on its own.
+      if (origin === "task" || isGuest) runSessions = [
         { id, prompt, status: r.data.status || "processing", kind: "agent", ts },
         ...runSessions.filter((session) => session.id !== id),
       ].slice(0, MAX_ITEMS)
@@ -814,7 +928,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     busy = false
     if (!handle.signal.aborted) {
       const estimate = plan?.estimate_cents ? ` — about ${centsMoney(plan.estimate_cents)} of compute credits` : ""
-      if ((origin === "task" || origin === "computer") && (problem || plan)) say(problem ?? `Started${estimate}.`, Boolean(problem))
+      // Computer answers in the thread, so only Automations (which has no thread) reports under the box.
+      if (origin === "task" && (problem || plan)) say(problem ?? `Started${estimate}.`, Boolean(problem))
       refresh()
       if (origin === "task" && problem) focusInput()
     }
@@ -869,8 +984,10 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
         unsend()
       } else if (r.data.task && !isGuest) {
         // The conversation acts on what it is asked: the run starts right away and shows up under the reply.
+        ensureChatId()
+        lastRunId = ""
         const problem = await startGoal(r.data.task, "chat")
-        pushAssistant(problem ?? r.data.reply, !problem)
+        pushAssistant(problem ?? r.data.reply, !problem, lastRunId)
       } else {
         pushAssistant(r.data.reply)
         if (isGuest && typeof r.data.guest?.remaining === "number") {
@@ -902,8 +1019,10 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     chatBusy = true
     refresh()
     scrollDown()
+    ensureChatId()
+    lastRunId = ""
     const problem = await startGoal(text, "computer")
-    pushAssistant(problem ?? "On it — I'll work on that in your computer and report back.", !problem)
+    pushAssistant(problem ?? "On it — I'll work on that in your computer and report back.", !problem, lastRunId)
     chatBusy = false
     if (!handle.signal.aborted) {
       refresh()
@@ -1130,8 +1249,11 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     let changed = false
     for (const item of items) {
       if (item.from !== "chat" || item.told || !FINAL.has(item.status) || item.outputs === undefined) continue
+      // An answer belongs to the conversation that asked. If another one is open, it waits until that one is reopened.
+      if (item.chatId && item.chatId !== chatId) continue
       item.told = true
       changed = true
+      if (item.status === "unknown" || messages.some((m) => m.answerFor === item.id)) continue
       const files = item.outputs.length ? `\n\nSaved to your Artifacts: ${item.outputs.map((o) => o.name).join(", ")}.` : ""
       const text =
         item.status === "completed"
@@ -1139,9 +1261,10 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
           : item.status === "cancelled"
             ? "That was cancelled."
             : item.note || "That did not work out. Try asking again."
-      const entry: ChatMsg = { role: "assistant", text, ts: Date.now() }
+      const entry: ChatMsg = { role: "assistant", text, ts: Date.now(), answerFor: item.id }
       messages = [...messages, entry].slice(-MAX_CHAT_ITEMS)
       saveChat()
+      syncChat()
     }
     if (changed) {
       save()
@@ -1197,6 +1320,12 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
         runSessions = runSessions.filter((entry) => entry.id !== session.id)
         items = items.filter((entry) => entry.id !== session.id)
         if (selectedSessionId === session.id) selectedSessionId = ""
+        if (chatId === session.id) {
+          chatId = ""
+          chatSynced = false
+          messages = []
+          saveChat()
+        }
         closeStream(session.id)
         save()
         say("")
@@ -1234,7 +1363,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
               pausedUntil = Date.now() + SESSION_RETRY_MS
               return say(reason(r, ""), true)
             }
-            if (r.status === 404) return patch(item.id, { status: "unknown", note: "" })
+            if (r.status === 404) return patch(item.id, { status: "unknown", note: "", outputs: [] })
             if (!r.ok || !r.data.status) return
             const note = r.data.error || r.data.result || ""
             const outputs = Array.isArray(r.data.outputs) ? r.data.outputs : []
@@ -1287,7 +1416,37 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     if (attempt < 20 && !handle.signal.aborted) setTimeout(() => scrollToSession(id, attempt + 1), 50)
   }
 
+  const openChatSession = async (session: RunSession) => {
+    if (busy || chatBusy) return
+    chatBusy = true
+    refresh()
+    try {
+      await chatSaves
+      const r = await fetchChat(session.id)
+      if (!r.ok || !r.data.messages) {
+        say(reason(r, "Could not open that session."), true)
+      } else {
+        selectedSessionId = ""
+        drawerOpen = false
+        sideOpenMobile = false
+        view = "home"
+        say("")
+        showChat(session.id, r.data.messages)
+        if (!isOpen) open()
+      }
+    } catch {
+      networkError()
+    }
+    chatBusy = false
+    if (!handle.signal.aborted) {
+      refresh()
+      scrollDown()
+      void poll()
+    }
+  }
+
   const openRunSession = (session: RunSession) => {
+    if (session.kind === "chat") return void openChatSession(session)
     if (busy) return
     const existing = items.find((item) => item.id === session.id)
     const item = existing
@@ -1317,8 +1476,13 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       store
         .load<ChatMsg>(key)
         .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string")
-        .map((m) => ({ role: m.role, text: m.text, ts: typeof m.ts === "number" ? m.ts : undefined }))
+        .map((m) => ({ ...m, ts: typeof m.ts === "number" ? m.ts : undefined }))
     messages = loadLog(CHAT_KEY)
+    try {
+      const saved = JSON.parse(localStorage.getItem(CHAT_ID_KEY) ?? "null") as { id?: unknown; synced?: unknown } | null
+      chatId = typeof saved?.id === "string" ? saved.id : ""
+      chatSynced = saved?.synced === true
+    } catch {}
     try {
       const saved = localStorage.getItem(CONSENT_KEY)
       consent = saved === "accepted" || saved === "rejected" ? saved : ""
@@ -1937,6 +2101,38 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       </p>
     ) : null
 
+  // Search / Computer pill in the bottom left of the message box. The white thumb slides to the chosen side.
+  // Switching can rebuild the message box (each mode has its own layout), so the slide is started from here
+  // after the next render rather than left to a CSS transition on an element that may be brand new.
+  let modeThumb: HTMLElement | null = null
+  const setMode = (next: Mode) => {
+    if (next === mode) return
+    const from = next === "computer" ? "translateX(0)" : "translateX(100%)"
+    const to = next === "computer" ? "translateX(100%)" : "translateX(0)"
+    mode = next
+    try {
+      localStorage.setItem(MODE_KEY, next)
+    } catch {}
+    refresh()
+    handle.queueTask(() => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+      modeThumb?.animate([{ transform: from }, { transform: to }], { duration: 280, easing: "cubic-bezier(.3,.7,.2,1)" })
+    })
+    setTimeout(focusInput, 30)
+  }
+
+  const modeSwitch = () => (
+    <div class={mode === "computer" ? "cx-modes computer" : "cx-modes"} role="tablist" aria-label="Mode">
+      <span class="cx-modes-thumb" aria-hidden="true" mix={ref((node) => { modeThumb = node as HTMLElement })} />
+      {([["search", "Search", ICON.search], ["computer", "Computer", ICON.laptop]] as const).map(([m, label, icon]) => (
+        <button key={m} type="button" role="tab" aria-selected={mode === m ? "true" : "false"} mix={on("click", () => setMode(m))}>
+          {ic(icon)}
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+
   // The message box, shared by the home page and the Automations page.
   const composer = (o: { dock?: boolean; auto?: boolean } = {}) => {
     // A guest chooses about cookies first (the choice decides how their free messages are counted).
@@ -1959,29 +2155,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     const mic = speechCtor() !== undefined
     return (
       <div class="cx-composer">
-        {!isGuest && view === "home" ? (
-          <div class="cx-modes" role="tablist" aria-label="Mode">
-            {(["search", "computer"] as const).map((m) => (
-              <button
-                key={m}
-                class={mode === m ? "on" : ""}
-                type="button"
-                role="tab"
-                aria-selected={mode === m ? "true" : "false"}
-                mix={on("click", () => {
-                  mode = m
-                  try {
-                    localStorage.setItem(MODE_KEY, m)
-                  } catch {}
-                  refresh()
-                  setTimeout(focusInput, 30)
-                })}
-              >
-                {m === "search" ? "Search" : "Computer"}
-              </button>
-            ))}
-          </div>
-        ) : null}
         <div class="cx-tray">
           <form class={value ? "cp-head cx-box ready" : "cp-head cx-box"} autoComplete="off" mix={on("submit", (event) => submit(event))}>
             {attachments.length || uploading ? (
@@ -2111,6 +2284,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
                 />
               </div>
               )}
+              {!isGuest && view === "home" ? modeSwitch() : null}
               <div class="cx-tools-r">
                 {mic ? (
                   <button class={listening ? "cx-mic on" : "cx-mic"} type="button" aria-label={listening ? "Stop voice input" : "Voice input"} aria-pressed={listening ? "true" : "false"} mix={on("click", toggleDictation)}>
@@ -2553,7 +2727,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     const needsAttention = items.some((item) => item.status === "awaiting_approval")
     const trial = userPlan === "trial"
     const search = drawerSearch.trim().toLowerCase()
-    const visibleSessions = runSessions.filter((session) => !search || session.prompt.toLowerCase().includes(search))
+    const visibleSessions = runSessions.filter((session) => !search || sessionName(session).toLowerCase().includes(search))
     const shownSessions = sessionsExpanded || search ? visibleSessions : visibleSessions.slice(0, SESSIONS_SHOWN)
     const rootClass = "cx" + (loaded ? " ready" : "") + (isOpen ? " open" : "") + (sideCollapsed ? " collapsed" : "") + (sideOpenMobile ? " side-open" : "")
     return (
@@ -2703,11 +2877,11 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
               ) : (
                 <div key={session.id} class={sessionMenuId === session.id ? "cx-sess-row open" : "cx-sess-row"} data-sess="">
                   <button
-                    class={selectedSessionId === session.id && view === "home" ? "cx-sess selected" : "cx-sess"}
+                    class={(selectedSessionId || chatId) === session.id && view === "home" ? "cx-sess selected" : "cx-sess"}
                     type="button"
                     title={sessionName(session)}
-                    disabled={busy}
-                    aria-current={selectedSessionId === session.id ? "true" : undefined}
+                    disabled={busy || chatBusy}
+                    aria-current={(selectedSessionId || chatId) === session.id ? "true" : undefined}
                     mix={on("click", () => openRunSession(session))}
                   >
                     {sessionName(session)}

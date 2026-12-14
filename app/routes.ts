@@ -14,6 +14,8 @@ export const routes = route({
   sessionsList: get("/api/controller/sessions"),
   sessionsRename: post("/api/controller/sessions/rename"),
   sessionsDelete: post("/api/controller/sessions/delete"),
+  chatGet: get("/api/controller/chats"),
+  chatSave: post("/api/controller/chats/save"),
   schedulesList: get("/api/controller/schedules"),
   schedulesDelete: post("/api/controller/schedules/delete"),
   connectorsList: get("/api/controller/connectors"),

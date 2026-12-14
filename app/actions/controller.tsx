@@ -287,6 +287,12 @@ export default createController(routes, {
     async credits(context) {
       return serverActions.credits(context)
     },
+    async chatGet(context) {
+      return serverActions.chatGet(context)
+    },
+    async chatSave(context) {
+      return serverActions.chatSave(context)
+    },
     async sessionsList(context) {
       return serverActions.sessionsList(context)
     },

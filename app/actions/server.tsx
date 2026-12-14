@@ -4,6 +4,7 @@ import { auth } from "../lib/auth.ts"
 import { escapeHtml, mailConfigured, sendMail } from "../lib/mail.ts"
 import { effectivePlan, planKind } from "../lib/tier.ts"
 import { creditBalances, debitCredits, estimatePlanCents, recentDebits } from "../lib/credits.ts"
+import { cleanMessages, validChatId } from "../lib/chat-history.ts"
 import { ping } from "../lib/store.ts"
 import { generateAgentPlan, MAX_PLAN_FILES, parseAgentPlanInput, parseToolsOff, safeUploadName, type AgentPlan, type PlanFile } from "../lib/agent.ts"
 import { announceLink, discordConfigured, fetchBotGuild, inviteUrl, normalizeCode } from "../lib/discord.ts"
@@ -27,6 +28,11 @@ import {
   discordLinkFor,
   getRun,
   getRunOutput,
+  deleteChatSession,
+  getChatMessages,
+  listChatSessions,
+  renameChatSession,
+  saveChatSession,
   listRecentRunSessions,
   renameRunFor,
   deleteRunFor,
@@ -468,7 +474,8 @@ export async function sessionsList(context: { request: Request }) {
   if (actor instanceof Response) return actor
   if (actor === "agent") return Response.json({ sessions: [] }, { headers: { "cache-control": "no-store" } })
   try {
-    const sessions = await listRecentRunSessions(actor.id)
+    const [chats, runs] = await Promise.all([listChatSessions(actor.id), listRecentRunSessions(actor.id)])
+    const sessions = [...chats, ...runs].sort((a, b) => b.ts - a.ts).slice(0, 50)
     return Response.json({ sessions }, { headers: { "cache-control": "no-store" } })
   } catch (error) {
     console.error("sessions list failed:", error)
@@ -485,7 +492,7 @@ export async function sessionsRename(context: { request: Request }) {
   if (!id || id.length > 64) return Response.json({ detail: "a session id is required" }, { status: 400 })
   const title = typeof body.title === "string" ? body.title.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) : ""
   try {
-    const ok = await renameRunFor(actor.id, id, title)
+    const ok = validChatId(id) ? await renameChatSession(actor.id, id, title) : await renameRunFor(actor.id, id, title)
     if (!ok) return Response.json({ detail: "That session no longer exists." }, { status: 404 })
     return Response.json({ id, title })
   } catch (error) {
@@ -502,6 +509,17 @@ export async function sessionsDelete(context: { request: Request }) {
   const id = String(body.id ?? "")
   if (!id || id.length > 64) return Response.json({ detail: "a session id is required" }, { status: 400 })
   try {
+    if (validChatId(id)) {
+      // The runs a conversation started go with it, so they do not reappear as separate sessions.
+      const runIds = cleanMessages(await getChatMessages(actor.id, id)).flatMap((m) => (m.runId ? [m.runId] : []))
+      for (const runId of runIds) {
+        if ((await deleteRunFor(actor.id, runId)) === "running") {
+          return Response.json({ detail: "Cancel the running task in that session before deleting it." }, { status: 409 })
+        }
+      }
+      await deleteChatSession(actor.id, id)
+      return Response.json({ deleted: true })
+    }
     const outcome = await deleteRunFor(actor.id, id)
     if (outcome === "running") return Response.json({ detail: "Cancel that session before deleting it." }, { status: 409 })
     if (outcome === "missing") return Response.json({ deleted: true })
@@ -509,6 +527,43 @@ export async function sessionsDelete(context: { request: Request }) {
   } catch (error) {
     console.error("session delete failed:", error)
     return Response.json({ detail: "Could not delete that session right now." }, { status: 503 })
+  }
+}
+
+const MAX_CHAT_BYTES = 3 * 1024 * 1024
+
+export async function chatGet(context: { request: Request }) {
+  const actor = await actorOrDeny(context.request)
+  if (actor instanceof Response) return actor
+  const id = new URL(context.request.url).searchParams.get("id")
+  if (actor === "agent" || !validChatId(id)) return Response.json({ detail: "That session no longer exists." }, { status: 404 })
+  try {
+    const stored = await getChatMessages(actor.id, id)
+    if (stored === null) return Response.json({ detail: "That session no longer exists." }, { status: 404 })
+    return Response.json({ id, messages: cleanMessages(stored) }, { headers: { "cache-control": "no-store" } })
+  } catch (error) {
+    console.error("chat load failed:", error)
+    return Response.json({ detail: "Could not open that session right now." }, { status: 503 })
+  }
+}
+
+export async function chatSave(context: { request: Request }) {
+  const actor = await actorOrDeny(context.request)
+  if (actor instanceof Response) return actor
+  if (actor === "agent") return Response.json({ detail: "Sign in to save sessions." }, { status: 400 })
+  let body: { id?: unknown; messages?: unknown } | null = null
+  try {
+    const text = await readLimitedText(context.request, MAX_CHAT_BYTES)
+    body = text ? JSON.parse(text) : null
+  } catch {}
+  const messages = cleanMessages(body?.messages)
+  if (!validChatId(body?.id) || !messages.length) return Response.json({ detail: "Nothing to save." }, { status: 400 })
+  try {
+    await saveChatSession(actor.id, body.id, messages)
+    return Response.json({ saved: true })
+  } catch (error) {
+    console.error("chat save failed:", error)
+    return Response.json({ detail: "Could not save that session right now." }, { status: 503 })
   }
 }
 

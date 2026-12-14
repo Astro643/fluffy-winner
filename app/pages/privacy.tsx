@@ -71,8 +71,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <b>Console conversations.</b> Messages you send in Search are used to write a reply, and to
-            start a run when you ask for work. We do not store the conversations on our servers; their history
-            stays in your browser. Any run a message starts is stored as described under
+            start a run when you ask for work. When you are signed in, your conversations are saved with your
+            account so you can reopen them on any device. Guest conversations are not stored on our servers. Any run a message starts is stored as described under
             "Request history".
           </li>
         </ul>
@@ -172,6 +172,10 @@ export function PrivacyPage() {
           <li>
             Finished requests, including their steps, tool outputs and results, are deleted automatically 30 days after
             they finish. Generated files are deleted with their request. Requests still running are kept until they finish.
+          </li>
+          <li>
+            Saved conversations are deleted 30 days after their last message, or sooner if you delete them, your run
+            history or your account.
           </li>
           <li>Expired sessions and expired verification and password-reset tokens are deleted automatically.</li>
           <li>

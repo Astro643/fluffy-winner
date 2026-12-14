@@ -75,9 +75,6 @@
 .cx-usage:hover{background:var(--cx-hover)}
 .cx-usage svg{width:16px;height:16px}
 .cx-usage b{font-weight:600;color:var(--cx-ink)}
-.cx-modes{display:flex;width:max-content;margin:0 auto 8px;padding:3px;border-radius:999px;border:1px solid var(--cx-line);background:#fff}
-.cx-modes button{padding:6px 16px;border-radius:999px;font-size:14px;color:var(--cx-ink2)}
-.cx-modes button.on{background:var(--cx-dark);color:#fff}
 .cx-topside{display:none}
 .cx.collapsed .cx-topside{display:inline-grid}
 .cx-body{flex:1;min-height:0;overflow-y:auto;position:relative}
@@ -119,6 +116,12 @@
 .cx-plus{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;color:var(--cx-ink2)}
 .cx-plus:hover,.cx-plus[aria-expanded=true]{background:var(--cx-hover)}
 .cx-plus svg{width:22px;height:22px}
+.cx-modes{position:relative;display:grid;grid-template-columns:1fr 1fr;flex:none;padding:3px;border-radius:999px;background:#eef1f1;border:1px solid #e3e7e7}
+.cx-modes-thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:999px;background:#fff;box-shadow:0 1px 4px rgba(19,52,59,.16),0 0 0 1px rgba(19,52,59,.07)}
+.cx-modes.computer .cx-modes-thumb{transform:translateX(100%)}
+.cx-modes button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:5px 13px;border-radius:999px;font-size:14.5px;color:var(--cx-muted);transition:color .2s ease}
+.cx-modes button svg{width:17px;height:17px}
+.cx-modes button:hover,.cx-modes button[aria-selected=true]{color:var(--cx-ink)}
 .cx-seg{display:inline-flex;padding:3px;border-radius:999px;background:#eceeee}
 .cx-seg button{display:inline-flex;align-items:center;gap:8px;padding:6px 15px;border-radius:999px;font-size:16px;color:var(--cx-muted);border:1px solid transparent}
 .cx-seg button svg{width:17px;height:17px}
@@ -478,7 +481,7 @@
   .cx-effort{display:none}
     .cx-menu.wide{width:min(340px,calc(100vw - 48px))}
 }
-@media (max-width:430px){.cx-mic{display:none}}
+@media (max-width:430px){.cx-mic{display:none}.cx-modes button{padding:5px 9px;font-size:13.5px}.cx-modes button svg{display:none}}
 @media (prefers-reduced-motion:reduce){.cx *{animation:none!important;transition:none!important}}
 
 /* ---------- Teammates ---------- */
