@@ -302,7 +302,7 @@ export interface ConsoleViewer {
   plan?: string
 }
 
-const GUEST_IDEAS = ["What can Controller do?", "How do I link my Discord server?", "What does the Trial include?", "Is my data safe?"]
+const GUEST_IDEAS = ["What can Controller do?", "What is Computer?", "What does the Trial include?", "Is my data safe?"]
 
 export const Console = clientEntry(import.meta.url, function Console(handle: Handle<{ viewer?: ConsoleViewer }>) {
   // Opened straight away on the home page: the server says who is there, so nothing waits on a round trip.

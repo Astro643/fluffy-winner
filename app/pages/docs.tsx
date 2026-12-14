@@ -42,10 +42,11 @@ export function DocsPage() {
       <div class="prose">
         <h2 id="getting-started">Getting started</h2>
         <p>
-          Your agent turns plain-language goals into actions on your server. Create an account, pick a plan, verify your
-          email if asked, and open the Console (the "Open Console" button on any page, or Ctrl/⌘+K). The first time,
-          link your Discord server: run <code>/link</code> in it and enter the 6-letter code the bot sends you. Then
-          describe what you want and the run starts straight away.
+          Your agent turns plain-language goals into work: research, code, files, browser tasks and your connected apps.
+          Create an account, pick a plan, verify your email if asked, and open the Console (the "Open Console" button
+          on any page, or Ctrl/⌘+K). Everything works right away; linking a Discord server is optional and only needed
+          for tasks that should act on it — run <code>/link</code> in the server and enter the 6-letter code the bot
+          sends you. Then describe what you want and the run starts straight away.
         </p>
         <p>To limit abuse, no more than three accounts may be created from the same network in any 24-hour period.</p>
         <p>If you need help, ask in Search. It can answer questions about Controller and your setup.</p>

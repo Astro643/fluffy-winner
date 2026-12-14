@@ -23,13 +23,15 @@ export function AboutPage() {
       <div class="prose">
         <h2>Why it exists</h2>
         <p>
-          Most Discord bots do one simple thing at a time: you run a command and get a response. I wanted agents that
-          can take a goal end to end — research it on the web, work through your connected apps, run code in a sandbox,
-          and carry out Discord actions — all described in plain language.
+          Most AI tools answer questions. I wanted agents that take a goal end to end — research it on the web, work
+          through your connected apps, run code in a sandbox, drive a browser — all described in plain language, with
+          the steps shown as they happen.
         </p>
         <p>
-          Controller is that. You give it a task in the Console; it works out the plan, and a durable run carries it
-          out step by step while you watch each step get ticked off.
+          Controller is that. <strong>Computer</strong> is the heart of it: a sandboxed machine you give tasks to,
+          metered in compute credits so you always see what a task costs. Search covers questions and quick actions,
+          Automations run work on a schedule, and connected apps — including Discord, for the servers you link — are
+          tools the agent can use along the way.
         </p>
         <p>
           I'm Allen, the independent developer behind Controller. You can reach me at <ContactLine />.
@@ -46,8 +48,8 @@ export function AboutPage() {
             what you ask without pausing, so request exactly what you mean.
           </li>
           <li>
-            <b>Checked and capped.</b> Discord inputs are validated before they are sent, the tools only act on the one
-            configured server, and a run is limited to 12 steps.
+            <b>Checked and capped.</b> Tool inputs are validated before they are sent, connected services only act on
+            what you linked, and a run is limited to 12 steps plus its compute-credit balance.
           </li>
           <li>
             <b>Isolated by default.</b> Shell commands run in a sandbox made for one request and removed when it ends.
@@ -60,7 +62,7 @@ export function AboutPage() {
 
         <h2>What’s next</h2>
         <p>
-          Controller is live, including Automations, Artifacts, connected apps, research tools and scheduled
+          Controller is live, including Computer, Automations, Artifacts, connected apps, research tools and scheduled
           runs. The ongoing focus is reliability: making the agent safer, clearer and more predictable as it works.
         </p>
       </div>
