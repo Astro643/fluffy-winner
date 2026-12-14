@@ -12,6 +12,7 @@ import {
 import { fetchGuildEntities, fetchMemberName } from "./fastlane.ts"
 import { nameMap } from "./plan-check.ts"
 import { APPROVALS_ENABLED, PARALLEL_SAFE_TOOLS } from "./tool-rules.ts"
+import { classifyToolError } from "./error-recovery.ts"
 
 // Whether a call must wait for a person. While approvals are switched off (see tool-rules.ts) nothing does.
 const requiresApproval: typeof ruleRequiresApproval = (tool, args, ctx) => APPROVALS_ENABLED && ruleRequiresApproval(tool, args, ctx)
@@ -312,7 +313,19 @@ async function runAgent(runId: string) {
     const guildId = call.tool.startsWith("discord_")
       ? ((await discordLinkFor(run.user_id).catch(() => null))?.guild_id ?? null)
       : null
-    return executeAgentTool(call, { runId, free: !fullAccess(), guildId, userId: run.user_id, plan: tier() })
+    const ctx = { runId, free: !fullAccess(), guildId, userId: run.user_id, plan: tier() }
+    let result = await executeAgentTool(call, ctx)
+    if (result.ok) return result
+    const recovery = classifyToolError(result.output)
+    if (!recovery) return result
+    // Transient failures on read-only tools get one automatic retry — no model turn spent on a rate limit.
+    // Anything that can change state is never auto-retried; the model decides with the hint below.
+    if (recovery.autoRetry && PARALLEL_SAFE_TOOLS.has(call.tool)) {
+      await new Promise((resolve) => setTimeout(resolve, 1200))
+      result = await executeAgentTool(call, ctx)
+      if (result.ok) return result
+    }
+    return { ok: false, output: `${result.output}\n${recovery.hint}` }
   }
 
   // The sandbox bridge (run-bridge.ts): scripts inside the box can call this run's read-only
