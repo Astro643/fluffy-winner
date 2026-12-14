@@ -211,6 +211,7 @@ type View = "home" | "automations" | "artifacts" | "plugins"
 // (sandboxed compute tasks). Persisted so it survives reloads, like the old Teammates mode did.
 type Mode = "search" | "computer"
 const MODE_KEY = "console_mode_v2"
+const MODE_HINT_KEY = "console_mode_hint_v1"
 type Popup = "" | "menu" | "usage"
 
 const SIDE_KEY = "console_side_v1"
@@ -342,6 +343,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   let drawerSearch = ""
   let view: View = "home"
   let mode: Mode = "search"
+  // One-time nudge toward Computer; cleared the first time the person switches to it.
+  let computerHint = true
   let userId = boot?.id ?? ""
   // A visitor who is not signed in: Search only, a few free messages, nothing stored on the server but a counter.
   let isGuest = boot?.guest === true
@@ -928,8 +931,10 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     busy = false
     if (!handle.signal.aborted) {
       const estimate = plan?.estimate_cents ? ` — about ${centsMoney(plan.estimate_cents)} of compute credits` : ""
-      // Computer answers in the thread, so only Automations (which has no thread) reports under the box.
+      // Computer answers in the thread, so only Automations (has no thread) reports under the box; chat and
+      // Computer runs get the estimate as a thread note instead.
       if (origin === "task" && (problem || plan)) say(problem ?? `Started${estimate}.`, Boolean(problem))
+      else if (!problem && plan?.estimate_cents && origin !== "task") pushAssistant(`Started — about ${centsMoney(plan.estimate_cents)} of compute credits.`)
       refresh()
       if (origin === "task" && problem) focusInput()
     }
@@ -1491,6 +1496,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       sideCollapsed = localStorage.getItem(SIDE_KEY) === "collapsed"
       const savedMode = localStorage.getItem(MODE_KEY)
       if (savedMode === "computer" || savedMode === "search") mode = savedMode
+      computerHint = localStorage.getItem(MODE_HINT_KEY) !== "1"
       // Capability toggles no longer exist; drop any choice saved by an earlier version so nothing stays switched off unseen.
       localStorage.removeItem(TOOLS_KEY)
       // Teammates are gone; drop their saved conversation, name and icon picks.
@@ -2110,6 +2116,12 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     const from = next === "computer" ? "translateX(0)" : "translateX(100%)"
     const to = next === "computer" ? "translateX(100%)" : "translateX(0)"
     mode = next
+    if (next === "computer") {
+      computerHint = false
+      try {
+        localStorage.setItem(MODE_HINT_KEY, "1")
+      } catch {}
+    }
     try {
       localStorage.setItem(MODE_KEY, next)
     } catch {}
@@ -2125,7 +2137,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     <div class={mode === "computer" ? "cx-modes computer" : "cx-modes"} role="tablist" aria-label="Mode">
       <span class="cx-modes-thumb" aria-hidden="true" mix={ref((node) => { modeThumb = node as HTMLElement })} />
       {([["search", "Search", ICON.search], ["computer", "Computer", ICON.laptop]] as const).map(([m, label, icon]) => (
-        <button key={m} type="button" role="tab" aria-selected={mode === m ? "true" : "false"} mix={on("click", () => setMode(m))}>
+        <button key={m} type="button" role="tab" aria-selected={mode === m ? "true" : "false"} title={m === "search" ? "Search — ask questions or start work" : "Computer — give tasks to a sandboxed machine"} mix={on("click", () => setMode(m))}>
           {ic(icon)}
           {label}
         </button>
@@ -2299,6 +2311,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
           {!isGuest && view === "home" ? (
             <div class="cx-under">
               {modeSwitch()}
+              {mode === "search" && computerHint ? <small class="cx-mode-hint">Computer runs tasks on a sandboxed machine — switch to try it</small> : null}
               {!o.dock && !o.auto ? (
                 <button type="button" mix={on("click", () => goView("plugins"))}>
                   {ic(ICON.plug)}

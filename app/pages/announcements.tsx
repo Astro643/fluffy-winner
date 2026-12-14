@@ -17,13 +17,20 @@ export function AnnouncementsPage() {
 
       <div class="prose">
         <h2>
-          Introducing Computer <span class="ann-tag">Live</span>
+          Introducing Computer and compute credits <span class="ann-tag">Live</span>
         </h2>
         <p class="updated">December 2026</p>
         <p>
-          Controller is introducing <strong>Computer</strong>: a sandboxed compute surface for your runs, metered in
-          compute credits denominated in dollars. Every plan includes a compute allowance — Trial includes more — so
-          you can see exactly what a task costs before it runs.
+          The Console's two modes are now <strong>Search</strong>, a conversation that can also start work, and{" "}
+          <strong>Computer</strong>, where you give a task to a sandboxed machine: shell commands, a headless browser,
+          research and connected apps. Every action is metered in <strong>compute credits</strong> denominated in
+          dollars, and every plan includes a weekly and monthly allowance — Trial includes more — so you can see
+          exactly what a task costs before it runs in the Usage panel. Teammates has been retired; Computer takes its
+          place.
+        </p>
+        <p>
+          Saved conversations: signed-in chats now sync to your account, so they reopen on any device next to your
+          runs under Sessions.
         </p>
 
         <h2>
@@ -65,24 +72,25 @@ export function AnnouncementsPage() {
         </p>
 
         <h2>
-          Teammates reply the way they work <span class="ann-tag">Live</span>
+          Teammates reply the way they work <span class="ann-tag ann-tag-old">Earlier</span>
         </h2>
         <p class="updated">December 2026</p>
         <p>
           A teammate's replies now use the same look as its runs: its icon, a status line (Thinking…, Working…,
           Finished), each step ticked off as it completes, then a short summary. Your teammate's name sits in a chip at
-          the top of the conversation.
+          the top of the conversation. <em>(Teammates was later retired — Computer replaced it.)</em>
         </p>
 
         <h2>
-          Search and Teammates <span class="ann-tag">Live</span>
+          Search and Teammates <span class="ann-tag ann-tag-old">Earlier</span>
         </h2>
         <p class="updated">December 2026</p>
         <p>
           The Console's two modes are now <strong>Search</strong>, a conversation that can also start work, and
           <strong>Teammates</strong>, where Trial plans create a named teammate with its own icon and hand it tasks. The
           sidebar brings Automations, Artifacts, Connectors and your recent Sessions together. Each run is saved as its
-          own session, so you can reopen it, rename it or start a fresh one.
+          own session, so you can reopen it, rename it or start a fresh one. <em>(Teammates was later replaced by
+          Computer.)</em>
         </p>
 
         <h2>
@@ -136,7 +144,7 @@ export function AnnouncementsPage() {
         <p class="updated">November 2026</p>
         <p>
           The Console is an overlay on every page — open it from any page or with Ctrl/⌘+K. Search is for
-          questions and conversation that can start work; Teammates is where you hand over tasks and watch them run.
+          questions and conversation that can start work; Computer is where you hand over tasks and watch them run.
         </p>
 
         <h2>
@@ -155,7 +163,8 @@ export function AnnouncementsPage() {
         <p class="updated">November 2026</p>
         <p>
           Trial is full access for 30 days; Free keeps the core toolsets with a restricted sandbox. Every run is
-          capped in steps, and the Free plan has a daily run limit.
+          capped in steps, and usage is metered in compute credits — Free refills $2.50 a week and $10 a month, Trial
+          refills more. See the Computer announcement above for details.
         </p>
 
         <h2>

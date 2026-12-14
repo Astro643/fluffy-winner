@@ -5,7 +5,7 @@ import { DocSpy } from "../ui/doc-spy.tsx"
 export const meta: PageMeta = {
   title: "Docs · Controller",
   description:
-    "How to use Controller: the Console (Search, Automations, Artifacts, Connectors and Sessions), plans, request statuses, safety and how requests run under the hood.",
+    "How to use Controller: the Console (Search, Computer, Automations, Artifacts, Connectors and Sessions), plans, compute credits, request statuses, safety and how requests run under the hood.",
   styles: ["/site.css"],
 }
 
@@ -69,6 +69,12 @@ export function DocsPage() {
             time. Signed-out history stays in your browser; signed-in conversations are saved to your account.
           </li>
           <li>
+            <b>Computer.</b> Switch the mode under the composer from Search to Computer and every message becomes a
+            task for a sandboxed machine: shell commands, a headless browser, web research, HTTP requests and your
+            connected apps. Attach up to five files per task. Each run is its own disposable sandbox — nothing
+            persists between tasks, and the box holds no secrets.
+          </li>
+          <li>
             <b>Automations.</b> Tasks that run on a daily or weekly schedule. See Scheduled runs below.
           </li>
           <li>
@@ -110,12 +116,24 @@ export function DocsPage() {
             <b>Free.</b> The core tools: Discord actions, web search, HTTP requests,
             connected apps (Gmail, Google Calendar, Google Drive and Notion), and Code in an isolated sandbox. Shell
             commands are limited to 30 seconds, and the sandbox can only reach package registries and code hosts (npm,
-            PyPI, GitHub, Debian and Ubuntu mirrors). No browser automation or deep-research reports, and a daily limit on
-            runs (10 per 24 hours by default).
+            PyPI, GitHub, Debian and Ubuntu mirrors). No browser automation or deep-research reports. Usage is metered
+            in compute credits (see below).
           </li>
         </ul>
         <p>
           You can switch plans any time on the <a href="/plan">plan page</a>.
+        </p>
+
+        <h2 id="credits">Compute credits</h2>
+        <p>
+          Every plan includes a compute allowance denominated in dollars, refilled on two cycles at once: a weekly and a
+          monthly grant tied to your signup anniversary. Free refills $2.50 a week and $10 a month; Trial refills $12 a
+          week and $50 a month. Every priced action — a model call, a web search, a sandbox second, a browser minute —
+          debits both balances, and a run that would exceed what you have left is refused before it starts.
+        </p>
+        <p>
+          The Usage panel in the Console (next to the menu) shows both balances and a ledger of recent debits, and the
+          preview of a task shows an estimate before it runs. Guests and the site operator are not metered.
         </p>
 
         <h2 id="tool-controls">Tool controls and uploads</h2>
@@ -217,7 +235,8 @@ export function DocsPage() {
             checked before anything is sent to Discord.
           </li>
           <li>
-            <b>Capped.</b> A single run is limited to 12 steps, and the Free plan has a daily run limit.
+            <b>Capped.</b> A single run is limited to 12 steps, and every plan is limited by its compute-credit
+            balance.
           </li>
           <li>
             <b>Cancel any time.</b> Stop a request from the Console. Steps that already ran are not undone.

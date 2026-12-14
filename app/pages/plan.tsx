@@ -19,6 +19,9 @@ export interface PlanPageProps {
 
 const TRIAL_BENEFITS = [
   "Full agent access for 30 days",
+  "Computer — give tasks to a sandboxed machine: shell, browser, research, connected apps",
+  "Larger compute credits — $12 a week and $50 a month, refilled automatically",
+  "See the price of every run before it starts, in the Usage panel",
   "Every toolset, including browser automation and an open sandbox network",
   "Exa web search — the freshest, deepest results on every query",
   "Deep research — cited reports on complex questions via Parallel's Task API",
@@ -28,8 +31,10 @@ const TRIAL_BENEFITS = [
 ]
 
 const FREE_BENEFITS = [
-  "Search in the Console, plus Automations, Artifacts and Connectors",
+  "Search and Computer in the Console, plus Automations, Artifacts and Connectors",
   "Core agent toolsets, plus a restricted sandbox shell",
+  "Compute credits — $2.50 a week and $10 a month, refilled automatically",
+  "See the price of every run before it starts, in the Usage panel",
   "Fast web search on every run",
   "Standard execution",
   "Community support",
@@ -49,6 +54,9 @@ export function PlanPage(handle: Handle<PlanPageProps>) {
             Controller
           </a>
           <h1>{"Choose your plan"}</h1>
+          <p class="lead">
+            {"Every plan includes Computer — a sandboxed machine for tasks — metered in compute credits denominated in dollars, with a weekly and monthly refill you can watch in the Console's Usage panel."}
+          </p>
           {error ? <p class="auth-err" role="alert">{error}</p> : null}
           {notice ? <p class="auth-ok" role="status">{notice}</p> : null}
         </header>
