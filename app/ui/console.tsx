@@ -356,6 +356,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   let renamingId = ""
   let renameValue = ""
   let popup: Popup = ""
+  // Artifact preview: created files open in a viewer (they are text, up to 1 MB) with a download button.
+  let artPreview: { name: string; href: string; text: string; loading: boolean } | null = null
   let sideCollapsed = false
   let sideOpenMobile = false
   let sideSearch = false
@@ -2561,6 +2563,25 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       .sort((a, b) => (artNewest ? b.ts - a.ts : a.ts - b.ts))
   }
 
+  const openArtifact = (a: { name: string; href: string }) => {
+    artPreview = { name: a.name, href: a.href, text: "", loading: true }
+    refresh()
+    fetch(a.href)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then((text) => {
+        if (artPreview?.href === a.href) {
+          artPreview = { ...artPreview, text, loading: false }
+          refresh()
+        }
+      })
+      .catch(() => {
+        if (artPreview?.href === a.href) {
+          artPreview = { ...artPreview, text: "", loading: false }
+          refresh()
+        }
+      })
+  }
+
   const artifactsView = () => {
     const list = artifactList()
     const filters: [typeof artFilter, string][] = [
@@ -2605,9 +2626,9 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
                 </>
               )
               return a.href ? (
-                <a key={a.id} class="cx-art" href={a.href} download={a.name}>
+                <button key={a.id} class="cx-art" type="button" mix={on("click", () => openArtifact(a))}>
                   {body}
-                </a>
+                </button>
               ) : (
                 <div key={a.id} class="cx-art">
                   {body}
@@ -3052,6 +3073,20 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
             {view === "automations" ? automationsView() : view === "artifacts" ? artifactsView() : view === "plugins" ? pluginsView() : homeView() /* new views branch in here */}
           </div>
         </div>
+        {artPreview ? (
+          <div class="cx-modal" role="dialog" aria-modal="true" aria-label={artPreview.name} mix={on("click", (event) => { if (event.target === event.currentTarget) { artPreview = null; refresh() } })}>
+            <div class="cx-artview">
+              <header>
+                <b title={artPreview.name}>{artPreview.name}</b>
+                <span>
+                  <a class="cx-btn-dark" href={artPreview.href} download={artPreview.name}>Download</a>
+                  <button class="cx-ib" type="button" aria-label="Close" mix={on("click", () => { artPreview = null; refresh() })}>{ic(ICON.x)}</button>
+                </span>
+              </header>
+              {artPreview.loading ? <p class="cx-artview-loading">Loading…</p> : <pre>{artPreview.text}</pre>}
+            </div>
+          </div>
+        ) : null}
       </div>
     )
   }

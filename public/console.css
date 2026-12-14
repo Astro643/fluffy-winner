@@ -605,3 +605,13 @@ a.cx-btn-dark,a.cx-btn-line{text-decoration:none}
 .cx:not(.ready) button,.cx:not(.ready) a,.cx:not(.ready) textarea{cursor:progress}
 .cx:not(.ready) .cx-composer{opacity:.75}
 .cx button:active:not(:disabled),.cx .cx-chip:active,.cx .cx-nav-item:active{transform:scale(.985)}
+
+/* ---------- Artifact preview ---------- */
+.cx-artview{display:flex;flex-direction:column;width:min(860px,100%);max-height:calc(100dvh - 48px);border-radius:18px;background:#fff;box-shadow:0 40px 100px -20px rgba(0,0,0,.4);overflow:hidden}
+.cx-artview header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-bottom:1px solid var(--cx-line2)}
+.cx-artview header b{font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cx-artview header span{display:flex;align-items:center;gap:8px;flex:none}
+.cx-artview header a.cx-btn-dark{padding:8px 16px;font-size:14px;border-radius:10px}
+.cx-artview pre{margin:0;padding:18px;overflow:auto;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--cx-ink);white-space:pre-wrap;word-break:break-word;flex:1}
+.cx-artview-loading{padding:40px;text-align:center;color:var(--cx-muted)}
+button.cx-art{width:100%;font:inherit;text-align:left;cursor:pointer;color:inherit}
