@@ -49,5 +49,7 @@ describe("guest cookie and keys", () => {
     const key = guestKey("secret", "net", "203.0.113.9")
     assert.ok(!key.includes("203.0.113.9"))
     assert.notEqual(key, guestKey("secret", "id", "203.0.113.9"))
+    // Rejected-cookie guests get their own per-address pool, separate from the shared network cap.
+    assert.notEqual(key, guestKey("secret", "rej", "203.0.113.9"))
   })
 })

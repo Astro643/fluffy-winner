@@ -896,8 +896,12 @@ async function guestChat(request: Request) {
 
   let verdict
   try {
-    const own = await guestHit(cookieId ? guestKey(secret, "id", cookieId) : netKey)
-    const network = cookieId && own <= GUEST_MESSAGES ? await guestHit(netKey) : null
+    // Every guest message counts toward the per-network cap. The per-guest count uses the cookie id when cookies
+    // were accepted, or a dedicated per-address counter when they were rejected — so rejecting guests get their own
+    // 5-message pool instead of sharing (and being drained by) the cap counter.
+    const network = await guestHit(netKey)
+    const ownKey = cookieId ? guestKey(secret, "id", cookieId) : guestKey(secret, "rej", clientIp(request))
+    const own = await guestHit(ownKey)
     verdict = guestVerdict({ own, network })
   } catch (error) {
     console.error("guest chat counter failed:", error)

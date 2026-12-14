@@ -38,8 +38,10 @@ export function clearGuestCookie(secure: boolean): string {
   return `${GUEST_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`
 }
 
-/** Counter keys are keyed hashes, so the table never holds a raw address or a raw cookie id. */
-export function guestKey(secret: string, kind: "id" | "net", value: string): string {
+/** Counter keys are keyed hashes, so the table never holds a raw address or a raw cookie id.
+ *  "net" counts every guest message from an address (the shared cap); "rej" counts only the messages of guests who
+ *  rejected cookies, so that pool is not drained by cookie-accepting guests on the same address. */
+export function guestKey(secret: string, kind: "id" | "net" | "rej", value: string): string {
   return `${kind}:` + createHmac("sha256", secret).update(`guest:${kind}:${value}`).digest("hex")
 }
 

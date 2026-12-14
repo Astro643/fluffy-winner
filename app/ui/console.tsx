@@ -2311,7 +2311,11 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
           {!isGuest && view === "home" ? (
             <div class="cx-under">
               {modeSwitch()}
-              {mode === "search" && computerHint ? <small class="cx-mode-hint">Computer runs tasks on a sandboxed machine — switch to try it</small> : null}
+              {mode === "search" && computerHint ? (
+                <button type="button" class="cx-mode-hint" title="Computer runs tasks on a sandboxed machine" mix={on("click", () => setMode("computer"))}>
+                  Try Computer
+                </button>
+              ) : null}
               {!o.dock && !o.auto ? (
                 <button type="button" mix={on("click", () => goView("plugins"))}>
                   {ic(ICON.plug)}
