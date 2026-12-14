@@ -2284,7 +2284,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
                 />
               </div>
               )}
-              {!isGuest && view === "home" ? modeSwitch() : null}
               <div class="cx-tools-r">
                 {mic ? (
                   <button class={listening ? "cx-mic on" : "cx-mic"} type="button" aria-label={listening ? "Stop voice input" : "Voice input"} aria-pressed={listening ? "true" : "false"} mix={on("click", toggleDictation)}>
@@ -2297,7 +2296,17 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
               </div>
             </div>
           </form>
-          {!o.dock && !o.auto && !isGuest ? (
+          {!isGuest && view === "home" ? (
+            <div class="cx-under">
+              {modeSwitch()}
+              {!o.dock && !o.auto ? (
+                <button type="button" mix={on("click", () => goView("plugins"))}>
+                  {ic(ICON.plug)}
+                  Connectors
+                </button>
+              ) : null}
+            </div>
+          ) : !o.dock && !o.auto && !isGuest ? (
             <div class="cx-under">
               <button type="button" mix={on("click", () => goView("plugins"))}>
                 {ic(ICON.plug)}
