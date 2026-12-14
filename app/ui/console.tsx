@@ -200,7 +200,11 @@ const stamp = (ts: number) => {
 // Sidebar views. "home" is the conversation; the rest are full pages in the main area.
 // To add a view (e.g. "computer"): extend this union, add a nav button in the sidebar,
 // a branch in the cx-body switch at the bottom, and a goView() call site.
-type View = "home" | "computer" | "automations" | "artifacts" | "plugins"
+type View = "home" | "automations" | "artifacts" | "plugins"
+// The main screen works in one of two modes: Search (conversations + light tasks) or Computer
+// (sandboxed compute tasks). Persisted so it survives reloads, like the old Teammates mode did.
+type Mode = "search" | "computer"
+const MODE_KEY = "console_mode_v2"
 type Popup = "" | "menu" | "usage"
 
 const SIDE_KEY = "console_side_v1"
@@ -324,6 +328,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   let drawerOpen = false
   let drawerSearch = ""
   let view: View = "home"
+  let mode: Mode = "search"
   let userId = boot?.id ?? ""
   // A visitor who is not signed in: Search only, a few free messages, nothing stored on the server but a counter.
   let isGuest = boot?.guest === true
@@ -889,9 +894,10 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     event.preventDefault()
     const text = draft().trim()
     if (!text || chatBusy || busy) return
-    // Automations and Computer write schedules and tasks directly; everywhere else is a conversation.
+    // Automations writes schedules and tasks directly; on the main screen Computer runs sandboxed
+    // compute tasks and Search is a conversation.
     if (view === "automations") void startGoal(text, "task")
-    else if (view === "computer") void startGoal(text, "task", true)
+    else if (view === "home" && mode === "computer") void startGoal(text, "task", true)
     else void sendChat(text)
   }
 
@@ -1297,6 +1303,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     } catch {}
     try {
       sideCollapsed = localStorage.getItem(SIDE_KEY) === "collapsed"
+      const savedMode = localStorage.getItem(MODE_KEY)
+      if (savedMode === "computer" || savedMode === "search") mode = savedMode
       // Capability toggles no longer exist; drop any choice saved by an earlier version so nothing stays switched off unseen.
       localStorage.removeItem(TOOLS_KEY)
       // Teammates are gone; drop their saved conversation, name and icon picks.
@@ -1767,9 +1775,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     drawerSearch = ""
     if (next === "automations") void loadSchedules()
     if (next === "plugins") void loadConnectors()
-    if (next === "computer") void loadCredits()
     refresh()
-    if (next === "home" || next === "computer") setTimeout(focusInput, 30)
+    if (next === "home") setTimeout(focusInput, 30)
   }
 
   const togglePopup = (next: Popup) => {
@@ -1790,7 +1797,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   }
 
   const fillDraft = (text: string) => {
-    if (view !== "home" && view !== "automations" && view !== "computer") view = "home"
+    if (view !== "home" && view !== "automations") view = "home"
     setDraft(text)
     refresh()
     focusInput()
@@ -1914,14 +1921,15 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     const guestLocked = isGuest && loaded && !consent
     const inputDisabled = chatBusy || busy || guestLocked
     const value = draft().trim()
-    // Search has no shell to open files with; attaching is for tasks that can use files (Automations, Computer).
-    const canAttach = (userPlan === "trial" || userPlan === "free") && (view === "automations" || view === "computer")
+    // Search has no shell to open files with; attaching is for tasks that can use files
+    // (Automations, and the Computer mode on the main screen).
+    const canAttach = (userPlan === "trial" || userPlan === "free") && (view === "automations" || (view === "home" && mode === "computer"))
     const dir = o.dock ? "up" : "down"
     const placeholder = guestLocked
       ? "Choose a cookie option below to start"
       : isGuest
         ? "Ask anything about Controller…"
-        : view === "computer"
+        : view === "home" && mode === "computer"
           ? "Describe a computing task — run code, work with files, build something…"
           : o.auto
             ? "Or type what you want your automation to do"
@@ -1929,6 +1937,29 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     const mic = speechCtor() !== undefined
     return (
       <div class="cx-composer">
+        {!isGuest && view === "home" ? (
+          <div class="cx-modes" role="tablist" aria-label="Mode">
+            {(["search", "computer"] as const).map((m) => (
+              <button
+                key={m}
+                class={mode === m ? "on" : ""}
+                type="button"
+                role="tab"
+                aria-selected={mode === m ? "true" : "false"}
+                mix={on("click", () => {
+                  mode = m
+                  try {
+                    localStorage.setItem(MODE_KEY, m)
+                  } catch {}
+                  refresh()
+                  setTimeout(focusInput, 30)
+                })}
+              >
+                {m === "search" ? "Search" : "Computer"}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div class="cx-tray">
           <form class={value ? "cp-head cx-box ready" : "cp-head cx-box"} autoComplete="off" mix={on("submit", (event) => submit(event))}>
             {attachments.length || uploading ? (
@@ -2188,12 +2219,14 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
         </div>
       )
     }
+    const computer = mode === "computer"
     return (
       <div class="cx-hero">
-        <div class="cx-mark">{ic(ICON.monitor)}</div>
-        <h1 class="cx-h1">What should we work on?</h1>
+        <div class="cx-mark">{ic(computer ? ICON.code : ICON.monitor)}</div>
+        <h1 class="cx-h1">{computer ? "What should your computer do?" : "What should we work on?"}</h1>
+        {computer ? <p class="cx-lede">Runs code and works with files in a sandboxed computer — metered in compute credits.</p> : null}
         {composer()}
-        {chips()}
+        {computer ? computerChips() : chips()}
         {setupCard()}
         <section class="cx-task cp-list" aria-live="polite" aria-label="Sessions">
           {taskView()}
@@ -2208,43 +2241,17 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     { title: "Build a small tool", text: "A script or page you can download afterwards", prompt: "Build me a small command-line tool that ", icon: ICON.monitor },
   ]
 
-  const computerView = () => {
-    if (isGuest) {
-      return (
-        <div class="cx-hero">
-          <div class="cx-mark">{ic(ICON.code)}</div>
-          <h1 class="cx-h1">Your computer, on demand</h1>
-          <p class="cx-lede">Computer runs code and works with files in a sandboxed machine, metered in compute credits. Create a free account to use it.</p>
-          <div class="cx-center">
-            <a class="cx-btn-dark" href="/signup">Create a free account</a>
-          </div>
-        </div>
-      )
-    }
-    return (
-      <div class="cx-hero">
-        <div class="cx-mark">{ic(ICON.code)}</div>
-        <h1 class="cx-h1">Your computer, on demand</h1>
-        <p class="cx-lede">
-          Give it a computing task — run code, work with files, build something small. It runs in a sandboxed computer
-          {credits ? ` · ${centsMoney(credits.weekCents)} left this week, ${centsMoney(credits.monthCents)} this month` : ""}.
-        </p>
-        {composer()}
-        <div class="cx-sugg">
-          {COMPUTER_IDEAS.map((idea) => (
-            <button key={idea.title} type="button" mix={on("click", () => fillDraft(idea.prompt))}>
-              {ic(idea.icon)}
-              <b>{idea.title}</b>
-              <span>{idea.text}</span>
-            </button>
-          ))}
-        </div>
-        <section class="cx-task cp-list" aria-live="polite" aria-label="Computer sessions">
-          {taskView()}
-        </section>
-      </div>
-    )
-  }
+  const computerChips = () => (
+    <div class="cx-sugg">
+      {COMPUTER_IDEAS.map((idea) => (
+        <button key={idea.title} type="button" mix={on("click", () => fillDraft(idea.prompt))}>
+          {ic(idea.icon)}
+          <b>{idea.title}</b>
+          <span>{idea.text}</span>
+        </button>
+      ))}
+    </div>
+  )
 
   const automationsView = () => {
     const picks = [0, 1, 2].map((i) => AUTO_IDEAS[(ideaSeed * 3 + i) % AUTO_IDEAS.length])
@@ -2602,10 +2609,6 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
               </button>
               {isGuest ? null : (
                 <>
-              <button class="cx-nav-item" type="button" aria-current={view === "computer" ? "page" : undefined} mix={on("click", () => goView("computer"))}>
-                {ic(ICON.code)}
-                Computer
-              </button>
               <button class="cx-nav-item" type="button" aria-current={view === "automations" ? "page" : undefined} mix={on("click", () => goView("automations"))}>
                 {ic(ICON.bolt)}
                 Automations
@@ -2759,18 +2762,11 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
               </>
             ) : null}
             {isGuest ? null : (
-              <button
-                class="cx-usage"
-                type="button"
-                aria-haspopup="true"
-                aria-expanded={popup === "usage" ? "true" : "false"}
-                title="Compute credits"
-                mix={on("click", () => togglePopup("usage"))}
-              >
-                {ic(ICON.bolt)}
-                <span>Usage</span>
-                {credits ? <b>{centsMoney(Math.min(credits.weekCents, credits.monthCents))}</b> : null}
-              </button>
+              <div data-pop="" style={{ position: "relative" }}>
+                <button class="cx-usage" type="button" aria-haspopup="true" aria-expanded={popup === "usage" ? "true" : "false"} title="Usage" mix={on("click", () => togglePopup("usage"))}>
+                  Usage
+                </button>
+              </div>
             )}
             <div data-pop="" style={{ position: "relative" }}>
               <button class="cx-ib" type="button" aria-label="Menu" aria-haspopup="true" aria-expanded={popup === "menu" ? "true" : "false"} mix={on("click", () => togglePopup("menu"))}>
@@ -2830,7 +2826,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
             ) : null}
           </header>
           <div class="cx-body">
-            {view === "computer" ? computerView() : view === "automations" ? automationsView() : view === "artifacts" ? artifactsView() : view === "plugins" ? pluginsView() : homeView() /* new views branch in here */}
+            {view === "automations" ? automationsView() : view === "artifacts" ? artifactsView() : view === "plugins" ? pluginsView() : homeView() /* new views branch in here */}
           </div>
         </div>
       </div>

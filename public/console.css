@@ -75,6 +75,9 @@
 .cx-usage:hover{background:var(--cx-hover)}
 .cx-usage svg{width:16px;height:16px}
 .cx-usage b{font-weight:600;color:var(--cx-ink)}
+.cx-modes{display:flex;width:max-content;margin:0 auto 8px;padding:3px;border-radius:999px;border:1px solid var(--cx-line);background:#fff}
+.cx-modes button{padding:6px 16px;border-radius:999px;font-size:14px;color:var(--cx-ink2)}
+.cx-modes button.on{background:var(--cx-dark);color:#fff}
 .cx-topside{display:none}
 .cx.collapsed .cx-topside{display:inline-grid}
 .cx-body{flex:1;min-height:0;overflow-y:auto;position:relative}
