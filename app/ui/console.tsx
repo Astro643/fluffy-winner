@@ -300,6 +300,7 @@ export interface ConsoleViewer {
   id?: string
   name?: string
   plan?: string
+  guestLeft?: number
 }
 
 const GUEST_IDEAS = ["What can Controller do?", "What is Computer?", "What does the Trial include?", "Is my data safe?"]
@@ -348,8 +349,8 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
   let userId = boot?.id ?? ""
   // A visitor who is not signed in: Search only, a few free messages, nothing stored on the server but a counter.
   let isGuest = boot?.guest === true
-  let guestLeft = GUEST_FREE
-  let guestOver = false
+  let guestLeft = boot?.guestLeft ?? GUEST_FREE
+  let guestOver = (boot?.guestLeft ?? GUEST_FREE) <= 0
   let consent: "" | "accepted" | "rejected" = ""
   let sessionMenuId = ""
   let renamingId = ""

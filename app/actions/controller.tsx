@@ -9,6 +9,7 @@ import {
   deleteLinkCodesFor,
   discordLinkFor,
   exportPersonalData,
+  guestPeek,
   insertLinkCode,
   isOnboarded,
   markOnboarded,
@@ -45,6 +46,7 @@ import { handleDiscordInteraction } from "../lib/discord.ts"
 import { ForgotForm, LoginForm, PlanForm, ResetPasswordForm, SignupForm, parseSafe, restoredText } from "../lib/forms.ts"
 import { StatusCard } from "../ui/status-card.tsx"
 import { clientIp, safeNextPath, windowLimiter } from "../lib/net.ts"
+import { guestKey, guestVerdict, readGuestCookie } from "../lib/guest.ts"
 import * as serverActions from "./server.tsx"
 
 interface SessionUser {
@@ -75,6 +77,20 @@ async function requireUser(request: Request): Promise<SessionUser | null> {
     return (session?.user as SessionUser | undefined) ?? null
   } catch {
     return null
+  }
+}
+
+// How many free Search messages a guest has left, read without counting one — mirrors the keys guestChat counts on.
+async function guestRemaining(request: Request): Promise<number | undefined> {
+  try {
+    const secret = process.env.BETTER_AUTH_SECRET ?? "dev-only-insecure-secret-do-not-use-in-prod"
+    const ip = clientIp(request)
+    const cookieId = readGuestCookie(request.headers.get("cookie"))
+    const ownKey = cookieId ? guestKey(secret, "id", cookieId) : guestKey(secret, "rej", ip)
+    const [own, network] = await Promise.all([guestPeek(ownKey), guestPeek(guestKey(secret, "net", ip))])
+    return guestVerdict({ own, network }).remaining
+  } catch {
+    return undefined
   }
 }
 
@@ -824,7 +840,7 @@ export default createController(routes, {
             name: String((user as { name?: unknown }).name || user.email?.split("@")[0] || "").trim(),
             plan: effectivePlan(user) ?? undefined,
           }
-        : { guest: true }
+        : { guest: true, guestLeft: await guestRemaining(context.request) }
       return context.render(<Document meta={homeMeta}><HomePage viewer={viewer} /></Document>)
     },
     privacy(context) {

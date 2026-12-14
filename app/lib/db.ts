@@ -276,6 +276,14 @@ export async function guestHit(key: string): Promise<number> {
   return rows[0]?.n ?? 1
 }
 
+/** Reads a guest counter without counting a message — used to show the remaining quota when the page loads. */
+export async function guestPeek(key: string): Promise<number> {
+  const rows = await select<{ n: number }>(sql`
+    SELECT n FROM guest_chats WHERE key = ${key} AND window_start > now() - interval '24 hours'
+  `)
+  return rows[0]?.n ?? 0
+}
+
 export async function getPlanInfo(id: string) {
   const rows = await select<{ plan: string | null; trialEndsAt: string | Date | null }>(
     sql`SELECT plan, "trialEndsAt" FROM "user" WHERE id = ${id}`,
