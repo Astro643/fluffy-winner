@@ -744,7 +744,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
 
   // Starts a goal's run. There is no review step and no approval: the plan is drafted and the run begins at once.
   // Returns null on success, otherwise the text to show the person (an error or a question).
-  const executePlan = async (data: PreviewData, prompt: string, origin: "task" | "chat"): Promise<string | null> => {
+  const executePlan = async (data: PreviewData, prompt: string, origin: "task" | "chat" | "computer"): Promise<string | null> => {
     try {
       const r = await api<{ command_id?: string; status?: string }>("/api/controller/agent/execute", {
         body: { agent_plan: data.agent_plan },
@@ -754,7 +754,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
       const id = r.data.command_id
       if (!r.ok || !id) return reason(r, "Could not start that request.")
       const ts = Date.now()
-      items = [...items, { id, prompt, ts, status: r.data.status || "processing", note: "", from: origin === "chat" ? ("chat" as const) : undefined }].slice(-MAX_ITEMS)
+      items = [...items, { id, prompt, ts, status: r.data.status || "processing", note: "", from: origin === "task" ? undefined : ("chat" as const) }].slice(-MAX_ITEMS)
       if (origin === "task") selectedSessionId = id
       runSessions = [
         { id, prompt, status: r.data.status || "processing", kind: "agent", ts },
@@ -773,7 +773,9 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     }
   }
 
-  const startGoal = async (prompt: string, origin: "task" | "chat", computer = false): Promise<string | null> => {
+  // origin "computer" is the conversational compute mode: the run is marked from:"chat" so its
+  // answer lands back in the thread, but the plan keeps the shell and drops browser/research/helpers.
+  const startGoal = async (prompt: string, origin: "task" | "chat" | "computer"): Promise<string | null> => {
     busy = true
     if (origin === "task") say("Starting…")
     refresh()
@@ -784,8 +786,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
         body: {
           prompt,
           tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          // Computer keeps the shell, files and web search; browser, deep research and helpers stay off.
-          off: computer ? ["browser", "research", "subagents"] : [],
+          off: origin === "computer" ? ["browser", "research", "subagents"] : [],
           files: attachments.map((file) => file.id),
           // Search works in a limited sandbox: artifact files only, no shell commands.
           ...(origin === "chat" ? { scope: "search" } : {}),
@@ -797,7 +798,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
         problem = reason(r, "Could not start that.")
       } else if (r.data.scheduled) {
         const when = scheduleWhen(r.data.scheduled)
-        if (origin === "chat") pushAssistant(`Scheduled — ${when}: "${r.data.scheduled.prompt}". You can cancel it under Automations.`)
+        if (origin !== "task") pushAssistant(`Scheduled — ${when}: "${r.data.scheduled.prompt}". You can cancel it under Automations.`)
         else say(`Scheduled — ${when}.`)
         setDraft("")
         void loadSchedules()
@@ -813,7 +814,7 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     busy = false
     if (!handle.signal.aborted) {
       const estimate = plan?.estimate_cents ? ` — about ${centsMoney(plan.estimate_cents)} of compute credits` : ""
-      if (origin === "task" && (problem || plan)) say(problem ?? `Started${estimate}.`, Boolean(problem))
+      if ((origin === "task" || origin === "computer") && (problem || plan)) say(problem ?? `Started${estimate}.`, Boolean(problem))
       refresh()
       if (origin === "task" && problem) focusInput()
     }
@@ -890,14 +891,35 @@ export const Console = clientEntry(import.meta.url, function Console(handle: Han
     }
   }
 
+  // Computer mode: the message goes straight into a compute run (no chat-model preamble — the run's
+  // own answer arrives in the thread when it finishes, same as Search-spawned runs).
+  const sendComputer = async (text: string) => {
+    messages = [...messages, { role: "user" as const, text, ts: Date.now() }].slice(-MAX_CHAT_ITEMS)
+    selectedSessionId = ""
+    saveChat()
+    setDraft("")
+    say("")
+    chatBusy = true
+    refresh()
+    scrollDown()
+    const problem = await startGoal(text, "computer")
+    pushAssistant(problem ?? "On it — I'll work on that in your computer and report back.", !problem)
+    chatBusy = false
+    if (!handle.signal.aborted) {
+      refresh()
+      scrollDown()
+      focusInput()
+    }
+  }
+
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
     const text = draft().trim()
     if (!text || chatBusy || busy) return
     // Automations writes schedules and tasks directly; on the main screen Computer runs sandboxed
-    // compute tasks and Search is a conversation.
+    // compute tasks conversationally and Search is a conversation.
     if (view === "automations") void startGoal(text, "task")
-    else if (view === "home" && mode === "computer") void startGoal(text, "task", true)
+    else if (view === "home" && mode === "computer") void sendComputer(text)
     else void sendChat(text)
   }
 
